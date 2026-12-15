@@ -255,6 +255,10 @@
   .paf-rowhead{font-weight:600; background:#F7F9FB;}
   .paf-rate{display:grid; grid-template-columns:repeat(3,minmax(150px,230px)); gap:12px; margin-top:14px; padding-top:12px; border-top:1px dashed var(--line);}
   .paf-kpi .section-head h2{font-size:16px;}
+  /* ===== QPA TEMPLATES ===== */
+  .qpa-scope{font-size:11px;color:var(--muted);margin-top:3px;line-height:1.4}
+  .qpa-m{display:flex;flex-direction:column;gap:2px;margin-bottom:6px} .qpa-m span{font-size:10.5px;color:var(--muted)}
+  .qpa-txt{white-space:pre-wrap;font-size:12.5px} .qpa-kra td textarea{min-height:48px;font-size:12px}
   @media(max-width:760px){ .paf-grid,.paf-rate{grid-template-columns:1fr;} }
 </style>
 </head>
@@ -720,9 +724,9 @@ function pdfPrintFallback(html){
 /* Main entry: build + download PDF. Returns a Promise. */
 async function downloadAppraisalPdf(model, onStatus){
   const say = onStatus || function(){};
-  const land = model.template === 'project';
+  const land = model.template === 'project' || model.template === 'qpa';
   const PW = land ? 1047 : 718;
-  const html = land ? buildProjectPdfHtml(model) : model.template === 'manager' ? buildLeaderPdfHtml(model) : buildAppraisalPdfHtml(model);
+  const html = model.template === 'qpa' ? buildQpaPdfHtml(model) : land ? buildProjectPdfHtml(model) : model.template === 'manager' ? buildLeaderPdfHtml(model) : buildAppraisalPdfHtml(model);
   if(typeof html2pdf === 'undefined'){
     say('PDF library not loaded — opening print view (choose "Save as PDF").', null);
     if(!pdfPrintFallback(html)) say('Pop-up blocked. Allow pop-ups to print / save PDF.', false);
@@ -1140,7 +1144,12 @@ async function loadPeriod(){
                   eligible:rv.eligible || '', empVar:rv.emp_var || '', compVar:rv.comp_var || '', payout:rv.payout || '' };
     state.final.payoutEdited = false;
     if(state.mode === 'admin' && !r.final_done && state.final.payout === '' && r.mgr_done){ const c0 = hodCalc(); if(varSetupOk()) state.final.payout = String(c0.payout); }
-    if(isLeader()){
+    state.legacyPaf = currentTemplate() === 'qpa' && state.kras.some(k => (k.goals || []).some(g => String(g.raw || '').startsWith('[PAF]')));
+    if(isQpa()){
+      if(state.phase === 'targets'){ if(!restoreDraft() || !state.kras.length || !state.kras.every(k => k.qi !== undefined)) initQpa(); }
+      else { readQpaFromServer(rv); if(state.phase === 'rating' && state.mode !== 'view') restoreDraft(); }
+    }
+    else if(isLeader()){
       await loadPlanQuestions();
       if(token !== state.loadToken) return;
       if(state.phase === 'targets'){ if(!restoreDraft() || !state.ldp) initLeader(); }
@@ -1160,8 +1169,8 @@ async function loadPeriod(){
       setStatus(canMgr ? 'Give your Manager Rating for every task and role attribute, then click Submit Manager Rating.' : canHod ? 'Enter the company score, check the variable pay, then click Submit HOD Review.' : canAdm ? 'Check / change the % values and Company performance %, choose the final rating, then click Approve & Finalize.' : 'View only.', true);
       return;
     }
-    setStatus({ targets:'Step 1 — add your Targets (KRA) and tasks, then click Submit Targets.',
-                rating:'Step 2 — fill achievement and self rating for each task, then click Submit Self Rating.',
+    setStatus({ targets:isQpa() ? 'Step 1 — enter the quarterly target for every KRA, then click Submit Targets.' : 'Step 1 — add your Targets (KRA) and tasks, then click Submit Targets.',
+                rating:isQpa() ? 'Step 2 — enter actual achievement and ratings, answer the questions, then click Submit Self Rating.' : 'Step 2 — fill achievement and self rating for each task, then click Submit Self Rating.',
                 done:'This appraisal is complete. You can download the PDF.' }[state.phase] || 'Ready.', true);
   }catch(err){
     if(token !== state.loadToken) return;
@@ -1170,7 +1179,7 @@ async function loadPeriod(){
   }
 }
 function resetData(){
-  state.paf = { a:{}, t:{} }; state.ldp = { a:{} };
+  state.paf = { a:{}, t:{} }; state.ldp = { a:{} }; state.qpa = qpaBlank(); state.qpam = qpaMBlank(); state.legacyPaf = false;
   state.hodDone = false; state.hod = { company:'', ips:'', weighted:'', remark:'', by:'', yv:'', ep:'', cp:'', eligible:'', empVar:'', compVar:'', payout:'' };
   state.mgrDone = false; state.finalDone = false; state.managerRemark = ''; state.managerScore = ''; state.selfScoreSaved = '';
   state.final = { rating:'', payout:'', remark:'', by:'' };
@@ -1189,7 +1198,7 @@ function splitEven(total, count){
 }
 function sectionShares(){ const r = state.attributes.length > 0; return { kra: r ? KRA_SHARE : 100, role: r ? ROLE_SHARE : 0 }; }
 function applyWeights(){                     // Step 1 only; later the saved weights are used
-  if(state.phase !== 'targets' || isProject() || isLeader()) return;   // Project Team: fixed KPI weightage
+  if(state.phase !== 'targets' || isProject() || isLeader() || isQpa()) return;   // Project Team: fixed KPI weightage
   const sh = sectionShares(), kw = splitEven(sh.kra, state.kras.length);
   state.kras.forEach((k, i) => { k.weightage = kw[i]; const gw = splitEven(k.weightage, k.goals.length); k.goals.forEach((g, j) => g.weightage = gw[j]); });
   const aw = splitEven(sh.role, state.attributes.length);
@@ -1362,6 +1371,9 @@ function renderBanner(){
     if(p === 'targets') info = ['STEP 1', state.revisionMode ? 'Revise your Project form (' + state.quarter + '-R' + ((state.revisionBase || 0) + 1) + ')' : 'Project Appraisal Form', 'Fill every KPI section and table, then click Submit Form. Self rating is given later in Self Rating. Weightage is fixed: KPI 80% · Role Attributes 20%.', ''];
     else if(p === 'rating') info = ['STEP 2', 'Self Rating', 'Your form is loaded. Give your self rating (and achievement) for every KPI, add training needs, then submit.', 'rating'];
   }
+  if(isQpa()){ const qc = qpaCfg() || { name:'' };
+    if(p === 'targets') info = ['STEP 1', (state.revisionMode ? 'Revise targets (' + state.quarter + '-R' + ((state.revisionBase || 0) + 1) + ') — ' : 'Quarterly targets — ') + qc.name, 'Enter the agreed quarterly target for every KRA, then click Submit Targets. Weights are fixed: KRA 80 · Competency 20.', ''];
+    else if(p === 'rating') info = ['STEP 2', 'Self Appraisal — ' + qc.name, 'Enter actual achievement and self rating for every KRA, rate the 6 competencies, answer the self-appraisal questions, then submit.', 'rating']; }
   el.innerHTML = `<div class="step-banner ${info[3]}"><span class="num">${info[0]}</span><div><div class="t">${info[1]}</div><div class="d">${info[2]}</div></div>
     <div class="steps"><span class="${p==='targets'?'on':''}">1 · Targets</span><span class="${p==='rating'?'on':''}">2 · Self Rating</span><span class="${p==='done'?'on':''}">✓ Done</span></div></div>`;
 }
@@ -1387,7 +1399,7 @@ function placeRoleAttributesLast(){
   if(variable && kraSection) (role || missing || kraSection).after(variable);
   const managerReview=[...body.querySelectorAll('.section')].find(s=>s.querySelector('.section-head h2')?.textContent.trim()==='Manager Review');
   if(managerReview && variable) variable.after(managerReview);
-  if(!document.getElementById('managerQuarterSummary') && !isLeader()) {
+  if(!document.getElementById('managerQuarterSummary') && !isLeader() && !isQpa()) {
     const wrap=document.createElement('div');
     wrap.innerHTML=managerQuarterTable();
     body.appendChild(wrap.firstElementChild);
@@ -1442,7 +1454,9 @@ function renderPage(){
   if(state.mode === 'view'){
     if(state.phase === 'targets'){ body.innerHTML = `<div class="section notice"><h3>No appraisal for ${state.quarter} ${state.year}</h3><p>Pick a quarter above.</p></div>`; return; }
     const isDone = state.phase === 'done';
-    body.innerHTML = `<div class="lock-note">🔒 <div><b>${state.revisionLabel || state.quarter} ${state.year} — view only.</b> ${isDone ? 'Self rating is submitted. Nothing can be changed.' : 'Targets are submitted; self rating is still pending (do it from <b>Self Rating</b>).'}</div></div>` + (isLeader()
+    body.innerHTML = `<div class="lock-note">🔒 <div><b>${state.revisionLabel || state.quarter} ${state.year} — view only.</b> ${isDone ? 'Self rating is submitted. Nothing can be changed.' : 'Targets are submitted; self rating is still pending (do it from <b>Self Rating</b>).'}</div></div>` + (isQpa()
+      ? qpaHtml({ stage:'view' }) + (!isDone ? `<div class="section notice"><h3>Need to change something?</h3><p>You can revise your targets until you submit your self appraisal.</p><button class="solid" onclick="startQpaRevision()">Revise targets</button></div>` : '')
+      : isLeader()
       ? leaderHtml({ edit:false }) + (!state.finalDone ? `<div class="section notice"><h3>Need to change something?</h3><p>You can revise your plan until the HOD reviews it.</p><button class="solid" onclick="startLeaderRevision()">Revise this plan</button></div>` : '')
       : isProject()
       ? projectHtml({ edit:false, self:isDone ? 'ro' : 'hide', mgr:pafShowMgr() ? 'ro' : 'hide', own:true }) + (!isDone ? `<div class="section notice"><h3>Need to change something?</h3><p>You can revise this form until you submit your self rating.</p><button class="solid" onclick="startProjectRevision()">Revise this form</button></div>` : '')
@@ -1450,7 +1464,7 @@ function renderPage(){
     placeRoleAttributesLast(); renderScores(); renderOverall();
     return;
   }
-  body.innerHTML = isLeader() ? leaderHtml({ edit:state.phase === 'targets' }) : isProject() ? projectHtml({ edit:state.phase === 'targets', self:state.phase === 'targets' ? 'hide' : state.phase === 'done' ? 'ro' : 'edit', mgr:pafShowMgr() ? 'ro' : 'hide', own:true })
+  body.innerHTML = isQpa() ? qpaHtml({ stage:state.phase === 'targets' ? 'targets' : state.phase === 'rating' ? 'self' : 'view' }) : isLeader() ? leaderHtml({ edit:state.phase === 'targets' }) : isProject() ? projectHtml({ edit:state.phase === 'targets', self:state.phase === 'targets' ? 'hide' : state.phase === 'done' ? 'ro' : 'edit', mgr:pafShowMgr() ? 'ro' : 'hide', own:true })
     : state.phase === 'targets' ? targetsHtml()
     : (state.phase === 'done' ? `<div class="lock-note">🔒 <div><b>${state.revisionLabel || state.quarter} ${state.year} is submitted and locked.</b> Nothing can be changed — you can only view it and download the PDF.</div></div>` : '') + ratingHtml(state.phase === 'done');
   placeRoleAttributesLast(); renderScores(); renderOverall();
@@ -1659,7 +1673,7 @@ function refreshManagerQuarterTable(){
   old.replaceWith(holder.firstElementChild);
 }
 function renderScores(){
-  refreshPafSummary();
+  refreshPafSummary(); refreshQpaScore();
   const el = document.getElementById('scoreBar'); if(!el) return;
   if(!isOwnMode()){
     const s = computeScores(), m = computeMgrScores();
@@ -1688,9 +1702,9 @@ function renderOverall(){
    Project Team KPIs keep the same Creator records: every KPI = one KRA with one task (Goal);
    the answers and tables of a KPI are stored as JSON in that task's Description ("[PAF]{...}").
    KPI benchmark (25/20/15/10/10/10/10 = 100) counts 80%, Role Attributes 20%. */
-function tplKey(t){ const s = String(t || '').toLowerCase().trim(); return s.includes('project') ? 'project' : s.includes('purchase') ? 'purchase' : (s === 'manager' || s.includes('leader')) ? 'manager' : 'general'; }
+function tplKey(t){ const s = String(t || '').toLowerCase().trim(); if(typeof qpaCfgOf === 'function' && qpaCfgOf(s)) return 'qpa'; return s.includes('project') ? 'project' : s.includes('purchase') ? 'purchase' : (s === 'manager' || s.includes('leader')) ? 'manager' : 'general'; }
 function currentTemplate(){ const p = isOwnMode() ? state.me : state.subject; return tplKey(p && p.template); }
-function isProject(){ return currentTemplate() === 'project'; }
+function isProject(){ return currentTemplate() === 'project' || !!state.legacyPaf; }
 const PROJECT_KPIS = [
   { id:'k1', name:'Project Delivery & Time Management', bench:25, items:[
     { t:'table', id:'t1', title:'Project status for the quarter', cols:['Project Name','Completion Time line of the Project','Activity scheduled for the quarter','Target Date of Completion','Actual Stage','% of Completion','If delayed, reason for delay','Variance'] },
@@ -1996,10 +2010,10 @@ function buildProjectPdfHtml(m){
 /* menu wording follows the employee's template */
 function applyMenuTemplate(){
   showTemplateInfo();
-  const tk = tplKey(state.me && state.me.template), proj = tk === 'project', lead = tk === 'manager';
+  const tk = tplKey(state.me && state.me.template), proj = tk === 'project', lead = tk === 'manager', qp = tk === 'qpa', qcf = qp ? qpaCfgOf(state.me.template) : null;
   const t = document.getElementById('newTitle'), p = document.getElementById('newText'), rc = document.getElementById('rateCard');
-  if(t) t.textContent = lead ? 'Development Plan' : proj ? 'Project Appraisal' : 'New Appraisal';
-  if(p) p.textContent = lead ? 'Manager template: choose the quarter and fill your Personal Leadership Development Plan. It goes to the HOD for review — there is no rating.' : proj ? 'Projects template: choose the quarter, fill the 7 KPI sections and tables and submit. After the quarter, rate yourself in Self Rating.'
+  if(t) t.textContent = qp ? 'Quarterly Appraisal (QPA)' : lead ? 'Development Plan' : proj ? 'Project Appraisal' : 'New Appraisal';
+  if(p) p.textContent = qp ? qcf.name + ' form: choose the quarter and enter the agreed target for each KRA. After the quarter, open Self Rating for actual achievement and ratings.' : lead ? 'Manager template: choose the quarter and fill your Personal Leadership Development Plan. It goes to the HOD for review — there is no rating.' : proj ? 'Projects template: choose the quarter, fill the 7 KPI sections and tables and submit. After the quarter, rate yourself in Self Rating.'
                              : 'Start a new quarter: choose the quarter and add your Targets (KRA), the tasks under each target and role attributes.';
   if(rc) rc.classList.toggle('hidden', lead);
 }
@@ -2226,6 +2240,661 @@ async function submitLeaderFinal(){
   else setStatus('❌ ' + errMsg, false);
 }
 
+/* ======================= QPA TEMPLATES (Mega QPA Framework) =======================
+   All Employees > Templates must be EXACTLY one of these names (small/capital letters do not matter).
+   KRA Assessment 80 points (weighted) + Competency Assessment 20 points (6 equal) = 100.
+   Weighted score of a KRA = Rating ÷ 5 × Weight.  Competency score = Average rating ÷ 5 × 20.
+   Wording, weights and questions below come from the Word forms (Quarterly appraisal forms.zip) —
+   edit here to change a form; keep the order of KRAs once appraisals are saved. */
+const QPA_RATING_LABELS = { 5:'5 - Exceptional', 4:'4 - Very Good', 3:'3 - Good / Meets Expectations', 2:'2 - Needs Improvement', 1:'1 - Unsatisfactory' };
+const QPA_BANDS = ['Outstanding','Very Good','Good / Meets Expectations','Needs Improvement','Unsatisfactory'];
+function qpaBand(score){ return score >= 90 ? 'Outstanding' : score >= 80 ? 'Very Good' : score >= 70 ? 'Good / Meets Expectations' : score >= 60 ? 'Needs Improvement' : 'Unsatisfactory'; }
+const QPA_DECISIONS = ['Approved','Approved with Modification','Reconsideration Required'];
+const QPA_RECO = [
+  { id:'inc', label:'Salary increment', opts:['Recommended','Not Recommended','Not Applicable'] },
+  { id:'pro', label:'Promotion / Change in Responsibility', opts:['Recommended','Not Recommended','Not Applicable'] },
+  { id:'trn', label:'Training / Development', opts:['Required','Not Required'] },
+  { id:'oth', label:'Additional responsibilities / Other recommendation', text:true }
+];
+const QPA_FACTORS = [
+  { id:'fac', label:'Facilitating Factors (उद्दिष्ट सुलभ करणारे घटक)', text:'facilitating' },
+  { id:'con', label:'Constraining Factors (उद्दिष्ट साध्य करण्यासाठी आलेले अडथळे)', text:'constraining' },
+  { id:'out', label:'Outstanding Achievement / Significant Contribution (उल्लेखनीय कामगिरी / योगदान)', text:'outstanding' }
+];
+const QPA_TPL = {
+  'project manager': {
+    key:'pm', name:'Project Manager', title:'PROJECT MANAGER — EPC PROJECTS', dept:'Projects', reviewer:'Reporting Manager',
+    purpose:'Assesses performance during the quarter against agreed project and managerial KRAs: delivery, schedule and cost control, engineering and procurement coordination, construction / erection / commissioning, quality and HSE, client and commercial management, multi-project prioritisation, risk, resources, team leadership and reporting. Where more than one project is handled, assess the combined portfolio using documented evidence.',
+    selfQs:['Major projects handled and current status of each project',
+      'Major project achievements and contractual / internal milestones accomplished',
+      'Project cost, margin, budget and commercial performance, including significant variances',
+      'Major engineering, procurement, construction, erection or commissioning challenges and actions taken',
+      'Quality, HSE and client-related matters requiring attention',
+      'Team / resource management, risks identified and corrective actions',
+      'Support required from management / other functions and key priorities for the next quarter'],
+    kras:[
+      { n:'Project Delivery & Time Management (Schedule & Milestone Performance)', w:14, s:'Achieve contractual and internal milestones; maintain project schedules and critical-path visibility; identify slippages early; prepare recovery plans; coordinate engineering, procurement, fabrication, construction and commissioning activities.' },
+      { n:'Project Cost, Budget & Margin Management', w:12, s:'Control actual and committed costs against approved budgets; monitor variations, wastage, rework and avoidable expenditure; identify cost risks and escalate deviations promptly.' },
+      { n:'Engineering & Procurement Coordination', w:10, s:'Secure timely engineering deliverables, reviews and approvals; coordinate procurement plans and critical / long-lead items; resolve technical and procurement bottlenecks; monitor material and equipment availability against project needs.' },
+      { n:'Construction, Erection & Commissioning', w:10, s:'Coordinate site execution and construction activities; achieve erection and commissioning milestones; monitor productivity and resource utilisation; resolve site issues; ensure smooth testing, handover and project completion.' },
+      { n:'Quality & HSE Performance', w:8, s:'Ensure adherence to approved quality plans, specifications and HSE requirements; prevent incidents and unsafe practices; minimise rework and non-conformances; ensure timely closure of quality and safety observations.' },
+      { n:'Client & Commercial Management', w:8, s:'Maintain effective client communication; resolve technical and commercial matters; manage variations and change orders; support billing and collection; protect contractual rights and claims. Any appreciation letters / emails from client.' },
+      { n:'Multi-project Planning & Prioritisation', w:5, s:'Prioritise competing project requirements; allocate time and organisational resources according to criticality and business priorities; maintain visibility of cross-project commitments and prevent avoidable conflicts.' },
+      { n:'Risk Identification & Early Warning', w:5, s:'Identify project, schedule, cost, technical, supply and execution risks before they become critical; maintain risk registers and mitigation plans; escalate emerging problems with clear impact and recommended actions.' },
+      { n:'Resource Management, Team Leadership & Delegation', w:4, s:'Anticipate and deploy manpower, equipment and other resources; assign responsibilities, delegate and follow up effectively; develop and motivate project teams; build accountability and minimise idle resources / bottlenecks.' },
+      { n:'Project MIS, Reporting, Problem-solving & Management Support', w:4, s:'Ensure timely and accurate project reports and reliable progress, cost and schedule data; report deviations transparently; analyse problems and recommend practical solutions; coordinate with senior management and functional departments.' } ],
+    trackers:[ { id:'pt', title:'4A. Project-wise Performance Tracker', note:'Complete for each project handled during the quarter. Supporting evidence only — not added to the KRA score.',
+      cols:['Project','Target date','% Completion','Budget','Spent till date','Delay (days)','Reason for delay / action taken'] } ],
+    factorG:['Management support, timely engineering / procurement inputs, client decisions, site readiness, resource availability or cross-functional cooperation that helped achieve project targets.',
+      'Client decisions, design changes, delayed approvals, supply issues, site constraints, resource gaps, access / statutory issues or other dependencies; state mitigation and escalation.',
+      'Specific, evidenced achievements such as milestone recovery, margin protection, cost saving, timely commissioning, reduced rework, improved HSE or successful client resolution.',
+      'Overall assessment of project and portfolio contribution; actions to reinforce strengths, address constraints and improve delivery performance.'],
+    comps:[
+      { n:'Leadership & Ownership', b:'Takes accountability for project and portfolio outcomes; sets direction, establishes priorities and follows through on commitments.' },
+      { n:'Communication & Stakeholder Management', b:'Communicates clearly with clients, senior management, project teams and functional departments; handles issues professionally and constructively.' },
+      { n:'Integrity & Professional Conduct', b:'Acts transparently and ethically; maintains accurate reporting; follows company procedures and does not conceal project risks or deviations.' },
+      { n:'Decision-making & Problem-solving', b:'Analyses project issues, assesses impact and options, makes timely decisions within authority and escalates matters appropriately.' },
+      { n:'Teamwork & Collaboration', b:'Builds effective cooperation across Engineering, Procurement, Quality, HSE, Production, Site and other functions; supports shared project objectives.' },
+      { n:'Learning & Adaptability', b:'Learns from project outcomes, feedback and changing requirements; adapts plans and practices and promotes continuous improvement.' } ],
+    mgrTitle:"Manager's Overall Assessment & Development Plan",
+    mgrQs:['Overall performance summary and contribution to project / business outcomes','Major strengths and significant contributions','Key areas requiring improvement / corrective action','Major contribution to project cost, schedule, quality, HSE and client outcomes','Readiness for higher responsibility / development required'],
+    approvals:['Employee','Reporting Manager','Department Head / Business Head','HR / Management']
+  },
+  'site engineer': {
+    key:'se', name:'Site Engineer', title:'SITE ENGINEER — EPC PROJECTS', dept:'Projects / Site Execution', reviewer:'Project Manager',
+    head:[ { id:'proj', label:'Project / Customer' }, { id:'loc', label:'Site City / Location' } ],
+    purpose:'Assesses site execution during the quarter: construction progress, erection / installation, testing and commissioning supervision, contractor and workforce management, permits and HSE, materials control, quality, customer coordination, reporting and handover. Actual achievement is the total of the 3 months of the quarter.',
+    selfQs:['Main construction / erection activities and planned versus actual progress during the quarter',
+      'Contractor manpower managed, productivity achieved and significant workforce issues',
+      'Materials received from Mega office / workshop; shortages, damages or discrepancies reported',
+      'Testing, pre-commissioning and commissioning activities completed or supported',
+      'Work permits, HSE observations, quality inspections and corrective actions',
+      'Customer coordination, site meetings, decisions obtained and issues escalated',
+      'Significant constraints, support required from the Project Manager / Mega functions and priorities for the next quarter'],
+    kras:[
+      { n:'Site Planning, Construction Progress & Schedule Adherence', w:12, s:'Understand the approved schedule, look-ahead plan, work fronts and construction sequence; coordinate daily activities and monitor progress against planned quantities / milestones; identify constraints early and communicate slippages and recovery needs to the Project Manager.' },
+      { n:'Erection, Installation, Testing & Commissioning Supervision', w:22, s:'Supervise erection and installation against approved drawings, specifications and method statements; check readiness, sequence and completion; refer design changes / deviations to authorised personnel; coordinate testing and commissioning readiness; supervise or witness tests as authorised and record results and rectification.' },
+      { n:'Construction Contractor & Workforce Management', w:8, s:'Coordinate contractor manpower deployment, attendance, work allocation and daily priorities; monitor productivity, discipline and workmanship; maintain manpower and progress records and escalate inadequate resources, unsafe behaviour or non-performance.' },
+      { n:'Work Permits, HSE & Safe Site Practices', w:10, s:'Follow the site permit-to-work process; coordinate toolbox talks, PPE, barricading, lifting plans, work-at-height, hot-work, confined-space and isolation controls; stop and escalate imminent danger; report incidents and near misses and close corrective actions.' },
+      { n:'Receipt, Verification & Control of Materials', w:8, s:'Receive materials and equipment at site and check identity, count, quantity, condition and documents; report shortages, damage, wrong items or discrepancies promptly; store, protect, identify and issue materials correctly and maintain traceability.' },
+      { n:'Quality Compliance, Inspection & Rectification', w:8, s:'Ensure work follows approved drawings, specifications, quality plans and ITPs; coordinate inspections and hold / witness points; record defects and non-conformances, arrange rectification and obtain re-inspection / closure.' },
+      { n:'Customer & Cross-functional Coordination', w:5, s:'Maintain professional daily contact with the customer’s site representative; coordinate permits, access, work fronts, inspections, shutdown windows and utilities; send timely factual updates to the Project Manager and coordinate with Mega functions.' },
+      { n:'Daily Progress Reporting & Site Documentation', w:4, s:'Submit timely daily / weekly reports (work done, quantities, manpower, materials, permits, inspections, tests, delays, next-day plan); maintain accurate site records and evidence; report discrepancies rather than estimate or conceal them.' },
+      { n:'Issue Resolution, Punch List & Site Handover', w:3, s:'Resolve routine issues within delegated authority and escalate matters affecting scope, cost, schedule, quality, HSE or customer commitments; follow up punch-list items; support completion dossiers, handover, demobilisation and close-out.' } ],
+    trackers:[ { id:'sp', title:'4A. Site Progress & Control Tracker', rowHead:'Work Area / System',
+      fixed:['Civil / foundations / equipment foundations','Equipment erection / mechanical installation','Piping / structural / utilities','Electrical / instrumentation / cabling','Testing / pre-commissioning / commissioning','Punch list / handover / documentation'],
+      cols:['Planned Progress / Milestone','Actual Progress / Status','Key Constraint / Action Owner','Evidence / Date'] } ],
+    factorG:['Customer cooperation, timely drawings / technical clarifications, work-front access, permits, material availability, contractor resources or support from Mega functions that helped achieve site targets.',
+      'Customer restrictions, delayed permits / approvals, incomplete drawings, material shortages, contractor manpower gaps, site access, utilities, weather or other conditions; state mitigation and escalation.',
+      'Specific, evidenced achievements such as recovery of delayed activities, improved contractor productivity, safe completion of critical lifts / work, timely testing, reduced rework or prevention of material loss / damage.',
+      'Overall assessment of site execution, coordination and contribution; actions to reinforce strengths and address constraints.'],
+    comps:[
+      { n:'Site Execution & Technical Judgement', b:'Understands site drawings, specifications and work sequence; recognises technical limits; follows approved instructions and seeks authorised decisions for deviations.' },
+      { n:'Planning, Organisation & Prioritisation', b:'Plans daily site work, coordinates work fronts and resources, anticipates constraints and manages multiple activities against deadlines.' },
+      { n:'Contractor Supervision & Leadership', b:'Guides contractor supervisors and workmen, sets clear expectations, monitors performance and maintains discipline and accountability.' },
+      { n:'Communication & Customer Coordination', b:'Communicates clearly and respectfully with customer representatives, Project Manager, contractors and Mega functions; reports facts and escalates promptly.' },
+      { n:'Safety, Quality & Professional Integrity', b:'Demonstrates safety leadership, insists on quality requirements, maintains accurate records and does not bypass permits, inspections or approvals.' },
+      { n:'Problem-solving, Ownership & Adaptability', b:'Takes ownership of site issues, develops practical solutions within authority, learns from feedback and adapts to changing site conditions.' } ],
+    mgrTitle:"Project Manager's Overall Assessment & Development Plan",
+    mgrQs:['Overall assessment of site progress and contribution to project outcomes','Major strengths and significant contributions','Key areas requiring improvement / corrective action','Assessment of contractor management, customer coordination, quality and HSE','Readiness for additional responsibility / development required'],
+    approvals:['Employee','Project Manager / Reporting Manager','Head of Projects / Department Head','HR / Management']
+  },
+  'procurement manager': {
+    key:'prm', name:'Procurement Manager', title:'PROCUREMENT MANAGER', dept:'Purchase / Procurement', reviewer:'Head of Purchase',
+    purpose:'Assesses procurement performance during the quarter: planning and prioritisation, material availability and delivery, cost optimisation and negotiation, vendor performance, specification compliance, documentation, expediting, supply continuity, cross-functional coordination, MIS and team leadership.',
+    selfQs:['Major procurement packages / projects / purchase responsibilities handled',
+      'Major achievements in material availability, delivery performance and timely ordering',
+      'Verified cost savings, cost avoidance and improvements in commercial terms',
+      'Vendor performance issues, supply risks and actions taken',
+      'Improvements in procurement planning, systems, documentation or processes',
+      'Coordination with Engineering, Projects, Production, Quality, Stores and Finance',
+      'Support required from the Head of Purchase / management and key objectives for the next quarter'],
+    kras:[
+      { n:'Procurement Planning & Prioritisation', w:8, s:'Plan purchases against project, engineering and production requirements; prioritise critical and long-lead items; identify lead times and bottlenecks; avoid last-minute and emergency procurement.' },
+      { n:'Material / Equipment Availability & Delivery Performance', w:12, s:'Ensure availability of materials and equipment as required by approved schedules; achieve committed delivery dates; monitor critical packages; prevent or minimise delays attributable to procurement.' },
+      { n:'Purchase Cost Optimisation & Commercial Negotiation', w:12, s:'Obtain competitive prices; compare quotations and total landed cost; negotiate price and commercial terms; achieve measurable savings. Monitor commitments against approved budgets, coordinate cash-flow requirements and report cost exposures.' },
+      { n:'Vendor Performance & Development', w:8, s:'Identify and select reliable suppliers; evaluate quality, delivery, capacity and responsiveness; address recurring vendor issues; develop alternate and backup sources where appropriate.' },
+      { n:'Purchase Quality & Specification Compliance', w:8, s:'Procure strictly against approved specifications and requirements; coordinate with Engineering and Quality; prevent incorrect or non-conforming purchases; resolve material-quality issues promptly.' },
+      { n:'Purchase Documentation & Commercial Accuracy', w:6, s:'Ensure accurate purchase orders and commercial terms; comply with procurement procedures and approval controls; maintain documented quotation comparisons, tender evaluations, vendor selection decisions and traceable records.' },
+      { n:'Expediting & Supply Follow-up', w:8, s:'Maintain regular vendor follow-up; track pending orders and overdue supplies; expedite critical materials; identify delays early and escalate delivery risks with recovery actions.' },
+      { n:'Vendor Risk & Supply Continuity Management', w:5, s:'Identify vendor, market, capacity and single-source risks; monitor supply disruptions and price volatility; develop mitigation and continuity plans for critical materials.' },
+      { n:'Cross-functional Coordination & Stakeholder Management', w:8, s:'Coordinate with Engineering, Projects, Planning, Production, Quality, Stores, Finance and other stakeholders; resolve requisition gaps and clarifications; communicate procurement status and risks. Follow up on closing GRNs and provide Tax Invoices to Accounts within the stipulated timeline.' },
+      { n:'Procurement MIS, Team Leadership & Process Improvement', w:5, s:'Maintain accurate procurement reports and order / delivery information; supervise and develop the procurement team; improve procedures, controls and cycle time; provide timely management support.' } ],
+    factorG:['Approved specifications and requisitions, timely internal inputs, vendor responsiveness, market conditions or cross-functional cooperation that helped achieve the KRAs.',
+      'Delayed requisitions or approvals, changing specifications, vendor capacity constraints, market volatility or other dependencies; state mitigation and escalation.',
+      'Specific, evidenced achievements such as verified savings, improved commercial terms, timely critical deliveries, new reliable sources or process improvements.',
+      'Overall assessment of the factors and contribution; actions to reinforce strengths, address constraints and improve procurement performance.'],
+    comps:[
+      { n:'Commercial Acumen & Negotiation', b:'Understands total cost and commercial terms; negotiates effectively and protects the organisation’s interests while maintaining appropriate supplier relationships.' },
+      { n:'Procurement Planning & Judgement', b:'Plans and prioritises purchase requirements; understands lead times and project needs; exercises sound judgement in sourcing and order placement.' },
+      { n:'Communication & Coordination', b:'Communicates clearly and coordinates effectively with vendors and internal stakeholders; follows up and escalates issues appropriately.' },
+      { n:'Integrity & Professional Conduct', b:'Acts transparently and ethically; maintains confidentiality; follows procurement policies, approval limits and governance requirements.' },
+      { n:'Decision-making & Problem-solving', b:'Analyses supply, cost, quality and delivery issues; makes timely, evidence-based decisions and develops practical solutions.' },
+      { n:'Leadership, Learning & Adaptability', b:'Takes ownership, supports team members, learns from supplier and project outcomes and adapts to changing procurement requirements.' } ],
+    mgrTitle:"Manager's Overall Assessment & Development Plan",
+    mgrQs:['Key strengths demonstrated','Areas requiring improvement','Contribution to cost reduction, supply performance and project / production continuity','Overall manager’s comments'],
+    approvals:['Employee','Reporting Manager / Head of Purchase','Department Head / Business Head','HR / Management']
+  },
+  'head of purchase': {
+    key:'hop', name:'Head of Purchase', title:'HEAD OF PURCHASE', dept:'Purchase / Procurement', reviewer:'Managing Director',
+    purpose:'Assesses the Purchase Department’s results and strategic procurement performance during the quarter: project procurement planning, cost optimisation and value creation, critical deliveries, strategic vendors, supply-chain risk, governance and commercial controls, budget and cash-flow coordination, stakeholder management and procurement MIS.',
+    selfQs:['Major projects / packages / procurement initiatives handled during the quarter',
+      'Key achievements of the Purchase Department and procurement milestones achieved',
+      'Verified cost savings, cost avoidance and commercial improvements (state baseline and calculation)',
+      'Critical equipment / material supply issues, project risks and actions taken',
+      'Major vendor negotiations, vendor development and alternate sources established',
+      'Procurement budget / commitments / payment-term matters requiring attention',
+      'Key decisions or support required from the Managing Director / other functions',
+      'Priorities, measurable targets and action plan for the next quarter'],
+    kras:[
+      { n:'Project Procurement Planning & Schedule Alignment', w:12, s:'Project-wise procurement plans aligned with approved schedules and milestones; timely procurement of long-lead and critical items; approved specifications, drawings and requisitions; lead times, approval cycles, inspection and manufacturing schedules anticipated.' },
+      { n:'Procurement Cost Optimisation & Commercial Value Creation', w:16, s:'Verified savings against approved baselines; competitive sourcing, tendering, negotiation and total landed / life-cycle cost; value engineering without compromising requirements; control of price escalation and better commercial terms; Finance-validated savings.' },
+      { n:'Critical Equipment & Project Material Delivery Performance', w:12, s:'Required delivery dates achieved for critical equipment and materials; vendor engineering, drawing approval, manufacturing, inspection, dispatch and delivery milestones monitored; likely delays escalated early with recovery plans.' },
+      { n:'Strategic Vendor Management & Development', w:8, s:'Capable vendors identified, prequalified and developed; capacity, financial standing, quality and delivery capability assessed; key supplier performance reviewed; alternate / backup sources developed.' },
+      { n:'Supply Chain Risk & Project Continuity Management', w:8, s:'Supplier, market, capacity and single-source risks reviewed; mitigation, alternate sourcing and recovery plans; risks escalated; price volatility, scarcity and vendor distress monitored.' },
+      { n:'Procurement Governance, Contractual & Commercial Controls', w:8, s:'Compliance with procurement policies, delegated authority, budgets and approval matrix; transparent documented tendering and selection; appropriate contractual terms; accurate documentation and timely closure of audit observations.' },
+      { n:'Procurement Budget, Commitments & Cash-flow Coordination', w:6, s:'Commitments monitored against approved budgets; cash-flow forecasts, advances and milestone payments coordinated; appropriate payment terms; timely visibility of overruns and exposures.' },
+      { n:'Cross-functional Coordination & Stakeholder Management', w:5, s:'Effective coordination with Projects, Engineering, Planning, Quality, Finance, Stores and Logistics; clarifications and interface issues resolved promptly; clear communication of status, decisions and risks.' },
+      { n:'Procurement MIS, Systems & Process Improvement', w:5, s:'Timely dashboards on orders, commitments, deliveries, savings, risks and overdue actions; periodic KPI review; improved cycle time, standardisation, digital records and controls; useful market and supplier analysis.' } ],
+    factorG:['Support, resources, market conditions, timely technical inputs or cross-functional cooperation that helped achieve the KPIs.',
+      'Supplier, market, capacity, specification, approval, budget or project dependencies that affected achievement; explain mitigation.',
+      'Specific, evidenced achievements such as verified savings, improved commercial terms, timely critical deliveries, strategic sources or process improvements.',
+      'Overall assessment of the factors and contribution; identify actions to reinforce strengths and address constraints.'],
+    comps:[
+      { n:'Strategic & Commercial Acumen', b:'Understands project economics, procurement strategy, total cost and commercial exposure; makes decisions in the organisation’s best interests.' },
+      { n:'Leadership & Team Development', b:'Sets direction, develops the Procurement Manager and team, delegates effectively, builds accountability and develops capability.' },
+      { n:'Decision-making & Problem-solving', b:'Makes timely, balanced decisions; resolves complex procurement issues and escalates matters appropriately.' },
+      { n:'Communication & Stakeholder Management', b:'Communicates clearly with the MD, project leadership, internal functions and suppliers; manages disagreements constructively.' },
+      { n:'Integrity, Ethics & Governance', b:'Demonstrates transparency, fairness, confidentiality, ethical conduct and adherence to controls.' },
+      { n:'Initiative, Learning & Change Management', b:'Anticipates improvement opportunities, adapts to changing project needs and leads practical process improvements.' } ],
+    mgrTitle:"Managing Director's Overall Assessment",
+    mgrQs:['Overall assessment of performance and contribution to business / project outcomes','Major strengths and significant contributions during the quarter','Key areas requiring improvement / corrective action','Assessment of commercial judgement, ownership and quality of management information','Readiness for additional responsibility / development required'],
+    approvals:['Managing Director','HR / Management Representative','Employee Acknowledgement']
+  },
+  'marketing manager': {
+    key:'mm', name:'Marketing Manager', title:'MARKETING MANAGER — EPC ETHANOL PLANT PROJECTS', dept:'Sales & Marketing', reviewer:'Reporting Manager',
+    purpose:'Evaluates business outcomes and the activities that create and advance technically and commercially viable EPC opportunities. Enter the quarter’s approved targets and actual results; review pipeline movement, proposal milestones, customer engagement and forecast quality, even where the EPC sales cycle extends beyond the quarter.',
+    selfQs:['Major customers, consultants, projects and market segments handled',
+      'Major enquiries generated and qualified (customer, project, capacity / scope, estimated value and stage)',
+      'Orders secured and major opportunities advanced',
+      'Important proposals / bids coordinated and technical-commercial contributions',
+      'Customer relationships developed, visits made and outcomes achieved',
+      'Market / competitor intelligence shared and resulting business decisions',
+      'Major challenges, lost orders and lessons learned',
+      'Support required from management / Engineering / Proposal / Projects / Finance'],
+    kras:[
+      { n:'Order booking and commercial quality', w:20, s:'Firm EPC order value against target; order count; estimated margin / contribution; payment terms, scope clarity and commercial risk.',
+        m:['No. of firm EPC orders','Firm order value (₹ Cr)','Order margin / contribution vs approved threshold'] },
+      { n:'Lead generation and qualification', w:8, s:'Relevant new enquiries; completeness of qualification; fit with company capability, capacity, geography, customer credibility and project viability.',
+        m:['No. of new enquiries received','No. of qualified opportunities'] },
+      { n:'Opportunity pipeline', w:8, s:'Qualified pipeline value and coverage; stage progression; follow-up and closure of dormant leads.',
+        m:['Qualified pipeline value (₹ Cr), gross','Qualified pipeline value (₹ Cr), probability-weighted'] },
+      { n:'Conversion', w:10, s:'RFQ conversion; proposal-to-order conversion (assess over an appropriate cohort and sales cycle).',
+        m:['No. of enquiries converted to RFQ','Proposal-to-order conversion (%)'] },
+      { n:'Proposal / bid management', w:10, s:'Timely coordination with Proposal, Engineering and Costing; quality of inputs; submission; technical-commercial completeness; clarifications and negotiations.',
+        m:['No. of proposals / bids submitted','% proposals submitted within agreed timeline'] },
+      { n:'Customer, consultant and account development', w:10, s:'Engagement with owners, plant promoters, sugar mills / distilleries, consultants and decision-makers; meaningful visits; repeat business and referrals.',
+        m:['No. of meaningful customer / consultant meetings','No. of customer visits to office / workshop / reference plant'] },
+      { n:'Market intelligence and competitive positioning', w:8, s:'Actionable intelligence on sector, competitors, pricing and EPC scope; useful recommendations to management.',
+        m:['No. of actionable market / competitor reports'] },
+      { n:'CRM, forecasting, reporting and handover', w:6, s:'Accurate CRM; timely visit reports and next actions; realistic forecasts; documentation and structured handover to Projects.',
+        m:['% opportunities updated with stage, value, probability and next action'] } ],
+    trackers:[
+      { id:'ob', title:'Orders booked during the quarter', cols:['Project / Client Name','Order value','Location','Agreement signed date'] },
+      { id:'an', title:'Annual Consolidation / Quarterly Review Tracker', rowHead:'Measure',
+        fixed:['Firm order value (₹ Cr)','No. of firm orders','Qualified pipeline value (₹ Cr)','New qualified opportunities','RFQs received / proposals submitted','Proposal-to-order conversion (%)','Customer / consultant meetings','CRM and reporting compliance (%)','Key wins / losses / reasons','Major risks and corrective actions'],
+        cols:['Q1','Q2','Q3','Q4','Full year / comments'] } ],
+    factorG:['Support, resources, market conditions or cooperation that helped achieve KRAs.',
+      'Delays, constraints or dependencies that affected achievement; explain mitigation.',
+      'Specific, evidenced achievements and their benefit to the business.',
+      'Overall assessment of the factors and contribution; actions to reinforce strengths and address constraints.'],
+    comps:[
+      { n:'EPC business and commercial acumen', b:'' }, { n:'Customer orientation and relationship building', b:'' },
+      { n:'Communication, influencing and negotiation', b:'' }, { n:'Ownership, integrity and professional conduct', b:'' },
+      { n:'Analytical ability and decision-making', b:'' }, { n:'Collaboration, leadership and learning agility', b:'' } ],
+    mgrTitle:"Manager's Overall Assessment",
+    mgrQs:['Overall performance summary','Major strengths and notable achievements','Key areas requiring improvement','Contribution to order intake, margin, strategic accounts or market position','Readiness for higher responsibility','Training / development required'],
+    approvals:['Employee','Reporting Manager','Department Head / Business Head','HR / Management']
+  },
+  'head of marketing': {
+    key:'hom', name:'Head of Marketing', title:'HEAD OF MARKETING', dept:'Marketing / Business Development', reviewer:'Managing Director',
+    head:[ { id:'terr', label:'Territory / Customer Segments' }, { id:'aot', label:'Approved Annual Firm Order-Booking Target (₹ Cr)' } ],
+    purpose:'Assesses marketing function performance during the quarter: strategy and market priorities, firm order intake and commercial quality, strategic accounts, pipeline and forecasting, bid strategy and negotiation, market intelligence and business development, team leadership and marketing governance.',
+    selfQs:['Overall marketing strategy, business priorities and major initiatives led during the quarter',
+      'Firm EPC orders secured, order value, commercial quality and significant negotiations',
+      'Status and quality of the opportunity pipeline, key prospects and expected conversions',
+      'Strategic customer / consultant relationships developed and key-account progress',
+      'Major bids / proposals, bid strategy, win-loss analysis and lessons learned',
+      'Marketing team performance, capability development and resource requirements',
+      'Major market / competitor intelligence, risks and decisions requiring MD support'],
+    kras:[
+      { n:'Marketing Strategy, Business Plan & Market Priorities', w:10, s:'Quality and execution of the approved marketing strategy; clear sector, customer, territory and account priorities; alignment of resources with company capacity, EPC strengths and objectives.', h:'Approved marketing plan milestones; priority accounts / sectors; initiative progress.' },
+      { n:'Firm Order Intake & Commercial Quality', w:18, s:'Achievement against approved firm EPC order-intake target; order value and number; estimated margin / contribution; payment terms, scope clarity, risk allocation and commercial quality.', h:'Number of firm EPC orders; firm order value (₹ Cr); margin / contribution versus approved threshold.' },
+      { n:'Strategic Accounts & Senior Customer / Consultant Relationships', w:12, s:'Relationships with owners, promoters, industrial groups, sugar mills / distilleries, consultants and decision-makers; strategic account plans; repeat business, referrals and access to decision-makers.', h:'Priority account plans; senior-level meetings; meaningful outcomes; repeat / referral opportunities.' },
+      { n:'Opportunity Pipeline, Forecasting & Conversion Governance', w:10, s:'Adequacy, quality and coverage of qualified pipeline; stage progression; forecast reliability; RFQ and proposal conversion; review of stalled / lost opportunities and corrective action.', h:'Qualified pipeline value (gross and probability-weighted); coverage; stage progression; RFQs; proposal-to-order conversion; lost / stalled opportunities and reasons.' },
+      { n:'Bid Strategy, Proposal Governance & Negotiation Oversight', w:10, s:'Bid / no-bid decisions; prioritisation of strategic opportunities; quality and timeliness of proposals; coordination with Engineering, Proposal and Costing; negotiation strategy and customer clarifications.', h:'Bid / no-bid decisions; strategic bids reviewed; proposal submission timeliness and quality; negotiation oversight.' },
+      { n:'Market Intelligence, Competitive Positioning & Business Development', w:8, s:'Actionable intelligence on sector trends, new capacity, customer investment plans, competitors, pricing and EPC scope; new markets, partnerships and business opportunities.', h:'Actionable market / competitor reports; new segments / partnerships / opportunities progressed.' },
+      { n:'Marketing Team Leadership, Capability & Performance', w:6, s:'Clear targets and accountabilities for the marketing team; coaching, review discipline, capability development, performance management and allocation of resources.', h:'Team target achievement; review cadence; coaching / capability actions completed.' },
+      { n:'Marketing Governance, CRM, MIS & Order Handover', w:6, s:'Reliable CRM and dashboards; disciplined reporting and forecast updates; visibility of risks and variances; complete handover of firm orders, commitments, exclusions and interfaces to Projects / Execution.', h:'CRM accuracy; forecast accuracy; MIS timeliness; complete order handovers.' } ],
+    factorG:['Management support, market conditions, brand strength, customer access, proposal resources or cross-functional cooperation that helped achieve marketing objectives.',
+      'Market, funding, customer, proposal-resource, technical-input, pricing, internal coordination or capacity constraints; record mitigation and escalation.',
+      'Specific, evidenced achievements such as high-quality firm orders, improved margins / terms, strategic account access, major market entry, valuable partnerships or significant pipeline development.',
+      'Overall assessment of the factors and contribution; actions to reinforce strengths, address constraints and improve marketing performance.'],
+    comps:[
+      { n:'Strategic Leadership & Business Acumen', b:'Sets clear marketing direction; understands EPC business economics and aligns market, customer and resource priorities.' },
+      { n:'Commercial Judgement & Risk Management', b:'Evaluates order value, margin, payment terms, scope, risk allocation and strategic value; protects the company’s interests.' },
+      { n:'Customer Influence & Stakeholder Management', b:'Builds trust with senior customers, consultants and decision-makers; influences constructively.' },
+      { n:'Analytical Thinking & Decision-making', b:'Uses reliable market, pipeline and commercial information; challenges assumptions; makes timely decisions.' },
+      { n:'Leadership, Team Development & Accountability', b:'Sets expectations, delegates, coaches, develops capability and holds the marketing team accountable.' },
+      { n:'Integrity, Collaboration & Learning Agility', b:'Acts ethically and transparently; collaborates across functions; adapts to changing market conditions.' } ],
+    mgrTitle:"Managing Director's Overall Assessment",
+    mgrQs:['Overall assessment of marketing strategy, function performance and contribution to company objectives','Major strengths and significant contributions during the quarter','Key areas requiring improvement / corrective action','Assessment of order quality, pipeline health, key-account development and commercial judgement','Assessment of marketing team leadership and capability development'],
+    approvals:['Managing Director','HR / Management Representative','Employee Acknowledgement']
+  }
+};
+function qpaCfgOf(t){ return QPA_TPL[String(t || '').toLowerCase().replace(/\s+/g,' ').trim()] || null; }
+
+/* ======================= QPA ENGINE (one engine for every QPA template) =======================
+   Storage (existing Creator forms, no new reports):
+     KRA record per KRA (Weightage = KRA weight) → one Goal per KRA: Self_Rating, Appraiser_Rating, Achievement,
+       Description = "[QPA]{k, t:{target}, a:{actual}, r:remark, h:{header}}"
+     Competencies → Role_Attribute_Details (weight 20 ÷ 6 each): Self_Rating + Manager_Rating
+     Review.QPA_Data          → employee: self-appraisal answers, trackers, factors, learnings, comments
+     Review.QPA_Manager_Data  → manager: factor comments, competency remarks, overall assessment, next-quarter plan, recommendation */
+function isQpa(){ return currentTemplate() === 'qpa' && !state.legacyPaf; }
+function qpaCfg(){ const p = isOwnMode() ? state.me : state.subject; return qpaCfgOf(p && p.template); }
+function qpaBlank(){ return { h:{}, t:[], a:[], sq:[], tr:{}, f:{}, ln:[], ec:'' }; }
+function qpaMBlank(){ return { r:[], cr:[], fa:{}, oq:[], np:[], rec:{} }; }
+function initQpa(){
+  const cfg = qpaCfg(); if(!cfg) return;
+  state.kras = cfg.kras.map((k, i) => ({ id:nid('k'), recId:'', qi:i, name:k.n, description:'', weightage:k.w,
+    goals:[{ id:nid('g'), recId:'', name:k.n, html:'', raw:'', achievement:'', weightage:k.w, selfRating:'', apprRating:'' }] }));
+  const w = splitEven(ROLE_SHARE, cfg.comps.length);
+  state.attributes = cfg.comps.map((c, i) => ({ id:nid('a'), recId:'', ci:i, name:c.n, weightage:w[i], rating:'', apprRating:'' }));
+  state.qpa = qpaBlank(); state.qpam = qpaMBlank();
+}
+function qpaJson(txt){ try{ const s = String(txt || '').trim(); return s ? JSON.parse(s) : null; }catch(e){ return null; } }
+function readQpaFromServer(rv){
+  const cfg = qpaCfg(); state.qpa = qpaBlank(); state.qpam = qpaMBlank(); if(!cfg) return;
+  const names = cfg.kras.map(k => k.n.toLowerCase());
+  state.kras.forEach((k, i) => {
+    const g = (k.goals || [])[0] || {}, raw = String(g.raw || '');
+    let d = null; if(raw.startsWith('[QPA]')) d = qpaJson(raw.slice(5));
+    let qi = d && Number.isInteger(d.k) ? d.k : names.indexOf(String(k.name || '').trim().toLowerCase());
+    if(qi < 0) qi = i;
+    k.qi = qi;
+    if(d){ state.qpa.t[qi] = d.t || {}; state.qpa.a[qi] = d.a || {}; state.qpam.r[qi] = d.r || ''; if(d.h) state.qpa.h = d.h; }
+    if(!state.qpa.a[qi] || !state.qpa.a[qi].a) state.qpa.a[qi] = Object.assign({}, state.qpa.a[qi] || {}, { a:(state.qpa.a[qi] && state.qpa.a[qi].a) || g.achievement || '' });
+  });
+  const cn = cfg.comps.map(c => c.n.toLowerCase());
+  state.attributes.forEach((a, i) => { const ci = cn.indexOf(String(a.name || '').trim().toLowerCase()); a.ci = ci >= 0 ? ci : i; });
+  state.attributes.sort((x, y) => x.ci - y.ci);
+  const e = qpaJson(rv && rv.qpa_data); if(e) Object.assign(state.qpa, { sq:e.sq || [], tr:e.tr || {}, f:e.f || {}, ln:e.ln || [], ec:e.ec || '' });
+  if(!state.qpa.f.fac && rv){ state.qpa.f = { fac:rv.facilitating || '', con:rv.constraining || '', out:rv.outstanding || '' }; }
+  const m = qpaJson(rv && rv.qpa_manager_data); if(m) Object.assign(state.qpam, { cr:m.cr || [], fa:m.fa || {}, oq:m.oq || [], np:m.np || [], rec:m.rec || {} });
+  if(m && Array.isArray(m.r)) m.r.forEach((x, i) => { if(x && !state.qpam.r[i]) state.qpam.r[i] = x; });
+  const fm = /^\[([^\]]+)\]\s*/.exec(state.final.remark || '');
+  if(fm && QPA_DECISIONS.includes(fm[1])){ state.final.decision = fm[1]; state.final.remark = state.final.remark.slice(fm[0].length); }
+  if(state.mode === 'admin' && !state.finalDone && !state.final.rating && state.mgrDone){ const sc = qpaScores('appr'); if(sc.complete) state.final.rating = qpaBand(sc.total); }
+}
+function qKra(qi){ return state.kras.find(k => k.qi === qi); }
+function qGoal(qi){ const k = qKra(qi); return k && k.goals && k.goals[0]; }
+function qAttr(ci){ return state.attributes.find(a => a.ci === ci); }
+/* ---- setters (never re-render while typing) ---- */
+function qo(obj, i){ if(!obj[i] || typeof obj[i] !== 'object') obj[i] = {}; return obj[i]; }
+function setQpaH(id, v){ state.qpa.h[id] = v; markUnsaved(); }
+function setQpaT(i, v){ qo(state.qpa.t, i).t = v; markUnsaved(); }
+function setQpaMT(i, j, v){ const o = qo(state.qpa.t, i); o.mt = o.mt || []; o.mt[j] = v; markUnsaved(); }
+function setQpaA(i, v){ qo(state.qpa.a, i).a = v; markUnsaved(); }
+function setQpaMA(i, j, v){ const o = qo(state.qpa.a, i); o.ma = o.ma || []; o.ma[j] = v; markUnsaved(); }
+function setQpaSQ(i, v){ state.qpa.sq[i] = v; markUnsaved(); }
+function setQpaF(id, v){ state.qpa.f[id] = v; markUnsaved(); }
+function setQpaEC(v){ state.qpa.ec = v; markUnsaved(); }
+function qpaLnRows(){ return state.qpa.ln && state.qpa.ln.length ? state.qpa.ln : [['',''],['',''],['','']]; }
+function setQpaLn(r, c, v){ if(!state.qpa.ln || !state.qpa.ln.length) state.qpa.ln = qpaLnRows().map(x => x.slice()); state.qpa.ln[r][c] = v; markUnsaved(); }
+function addQpaLn(){ state.qpa.ln = qpaLnRows().map(x => x.slice()); state.qpa.ln.push(['','']); renderPage(); markUnsaved(); }
+function qpaTrRows(tb){ const s = state.qpa.tr && state.qpa.tr[tb.id]; if(Array.isArray(s) && s.length) return s; return tb.fixed ? tb.fixed.map(() => tb.cols.map(() => '')) : [tb.cols.map(() => ''), tb.cols.map(() => ''), tb.cols.map(() => '')]; }
+function qpaTb(tid){ const c = qpaCfg(); return ((c && c.trackers) || []).find(t => t.id === tid); }
+function setQpaTr(tid, r, c, v){ const tb = qpaTb(tid); if(!state.qpa.tr[tid]) state.qpa.tr[tid] = qpaTrRows(tb).map(x => x.slice()); state.qpa.tr[tid][r][c] = v; markUnsaved(); }
+function addQpaTr(tid){ const tb = qpaTb(tid); if(!state.qpa.tr[tid]) state.qpa.tr[tid] = qpaTrRows(tb).map(x => x.slice()); state.qpa.tr[tid].push(tb.cols.map(() => '')); renderPage(); markUnsaved(); }
+function delQpaTr(tid, r){ const tb = qpaTb(tid); if(!state.qpa.tr[tid]) state.qpa.tr[tid] = qpaTrRows(tb).map(x => x.slice()); if(state.qpa.tr[tid].length <= 1) return; state.qpa.tr[tid].splice(r, 1); renderPage(); markUnsaved(); }
+function setQpaR(i, v){ state.qpam.r[i] = v; markUnsaved(); }
+function setQpaCR(i, v){ state.qpam.cr[i] = v; markUnsaved(); }
+function setQpaFA(id, v){ state.qpam.fa[id] = v; markUnsaved(); }
+function setQpaOQ(i, v){ state.qpam.oq[i] = v; markUnsaved(); }
+function setQpaNP(i, f, v){ qo(state.qpam.np, i)[f] = v; markUnsaved(); }
+function setQpaRec(id, v){ state.qpam.rec[id] = v; markUnsaved(); }
+function setQpaGoal(qi, f, v){ const g = qGoal(qi); if(g){ g[f] = v; refreshQpaScore(); markUnsaved(); } }
+function setQpaAttr(ci, f, v){ const a = qAttr(ci); if(a){ a[f] = v; refreshQpaScore(); markUnsaved(); } }
+/* ---- scores: KRA = Σ rating ÷ 5 × weight (80) ; Competency = avg ÷ 5 × 20 ---- */
+function qpaScores(who){            // who: 'self' | 'appr'
+  const cfg = qpaCfg(); const gk = who === 'self' ? 'selfRating' : 'apprRating', ak = who === 'self' ? 'rating' : 'apprRating';
+  let kra = 0, kDone = 0, cSum = 0, cDone = 0;
+  const rows = cfg.kras.map((k, i) => { const g = qGoal(i) || {}; const r = parseInt(g[gk], 10); const ok = r >= 1 && r <= 5; if(ok){ kra += r / 5 * k.w; kDone++; } return ok ? r2(r / 5 * k.w) : null; });
+  cfg.comps.forEach((c, i) => { const a = qAttr(i) || {}; const r = parseInt(a[ak], 10); if(r >= 1 && r <= 5){ cSum += r; cDone++; } });
+  const avg = cDone ? cSum / cDone : 0, comp = r2(avg / 5 * ROLE_SHARE);
+  const complete = kDone === cfg.kras.length && cDone === cfg.comps.length;
+  return { rows, kra:r2(kra), avg:r2(avg), comp, total:r2(kra + comp), complete, kDone, cDone };
+}
+function qSel(v, on){ return `<select onchange="${on}"><option value="">— Rate —</option>${[5,4,3,2,1].map(r => `<option value="${r}" ${String(v)===String(r)?'selected':''}>${QPA_RATING_LABELS[r]}</option>`).join('')}</select>`; }
+function qRo(v){ return `<div class="ro">${esc(v) || '—'}</div>`; }
+function qTa(v, on, rows, ph){ return `<textarea maxlength="3000" rows="${rows || 2}" ${ph ? `placeholder="${esc(ph)}"` : ''} onchange="${on}">${esc(v)}</textarea>`; }
+function qIn(v, on, ph){ return `<input value="${esc(v)}" maxlength="500" ${ph ? `placeholder="${esc(ph)}"` : ''} onchange="${on}">`; }
+/* o.stage: 'targets' (employee step 1) | 'self' (employee step 2) | 'view' (employee read-only) | 'mgr' | 'admin' */
+function qpaHtml(o){
+  const cfg = qpaCfg(); if(!cfg) return '<div class="section notice"><h3>Template not found</h3><p>Check the Templates value in All Employees.</p></div>';
+  const st = o.stage, T = st === 'targets', E = st === 'self', M = st === 'mgr' && o.canMgr;
+  const own = st === 'targets' || st === 'self' || st === 'view';
+  const showSelf = !T;
+  const showMgr = st === 'mgr' || st === 'admin' || (st === 'view' && state.mgrDone);
+  const showScore = !own || state.finalDone;
+  const Q = state.qpa, Mm = state.qpam;
+  let h = `<div class="section paf-head"><div class="section-head"><h2>Quarterly Performance Appraisal — ${esc(cfg.title)}</h2><span class="weight-badge">KRA 80 · Competency 20</span></div>
+    <div class="note" style="margin:0 0 8px">${esc(cfg.purpose)}</div>
+    <div class="note" style="margin:0">Weighted score of a KRA = Rating ÷ 5 × Weight. Competency score = Average rating ÷ 5 × 20. Final score = KRA + Competency (out of 100). Reviewed by: <b>${esc(cfg.reviewer)}</b>.</div>
+    ${(cfg.head || []).length ? `<div class="paf-grid" style="margin-top:12px">${cfg.head.map(f => `<div><label>${esc(f.label)}</label>${T ? qIn(Q.h[f.id] || '', `setQpaH('${f.id}',this.value)`) : qRo(Q.h[f.id])}</div>`).join('')}</div>` : ''}</div>`;
+  /* 3. self appraisal */
+  if(showSelf) h += `<div class="section"><div class="section-head"><h2>Employee Self-Appraisal</h2></div>
+    <div class="note">Briefly describe the work handled, achievements, challenges, corrective actions and priorities during the quarter.</div>
+    ${cfg.selfQs.map((q, i) => `<div style="margin-bottom:10px"><label style="text-transform:none;letter-spacing:0;font-size:12.5px;color:var(--text);font-weight:600">${i+1}. ${esc(q)}</label>${E ? qTa(Q.sq[i] || '', `setQpaSQ(${i},this.value)`, 3) : qRo(Q.sq[i])}</div>`).join('')}</div>`;
+  /* 4. KRA table */
+  const sc = qpaScores('appr');
+  h += `<div class="section"><div class="section-head"><h2>KRA Assessment — 80 Points</h2><span class="weight-badge">${cfg.kras.length} KRAs</span></div>
+    <div class="note">${T ? 'Enter the agreed quarterly target for every KRA. Self rating is given at the end of the quarter in <b>Self Rating</b>.' : E ? 'Enter the actual achievement (consolidated result of the 3 months) and your self rating for every KRA.' : 'Ratings: 5 Exceptional · 4 Very Good · 3 Good / Meets Expectations · 2 Needs Improvement · 1 Unsatisfactory.'}</div>
+    <div style="overflow-x:auto"><table class="paf-table qpa-kra"><thead><tr><th style="width:30px">#</th><th style="min-width:260px">KRA / Key Result Area and Scope</th><th style="width:60px">Weight</th><th style="min-width:170px">Quarterly Target</th>
+      ${showSelf ? '<th style="min-width:170px">Actual Achievement</th><th style="width:150px">Self Rating</th>' : ''}
+      ${showMgr ? '<th style="width:150px">Appraiser Rating</th><th style="min-width:150px">Remarks</th>' : ''}${showMgr && showScore ? '<th style="width:70px">Score</th>' : ''}</tr></thead><tbody>
+    ${cfg.kras.map((k, i) => { const g = qGoal(i) || {}, t = Q.t[i] || {}, a = Q.a[i] || {};
+      const tCell = k.m ? k.m.map((m, j) => `<div class="qpa-m"><span>${esc(m)}</span>${T ? qIn((t.mt || [])[j] || '', `setQpaMT(${i},${j},this.value)`) : `<b>${esc((t.mt || [])[j]) || '—'}</b>`}</div>`).join('')
+        : (T ? qTa(t.t || '', `setQpaT(${i},this.value)`, 2, k.h || '') : `<div class="qpa-txt">${esc(t.t) || '—'}</div>`);
+      const aCell = k.m ? k.m.map((m, j) => `<div class="qpa-m"><span>${esc(m)}</span>${E ? qIn((a.ma || [])[j] || '', `setQpaMA(${i},${j},this.value)`) : `<b>${esc((a.ma || [])[j]) || '—'}</b>`}</div>`).join('') + (E ? qTa(a.a || '', `setQpaA(${i},this.value)`, 2, 'Comments / evidence') : (a.a ? `<div class="qpa-txt">${esc(a.a)}</div>` : ''))
+        : (E ? qTa(a.a || '', `setQpaA(${i},this.value)`, 2, 'Actual achievement during the quarter') : `<div class="qpa-txt">${esc(a.a) || '—'}</div>`);
+      return `<tr><td>${i+1}</td><td><b>${esc(k.n)}</b><div class="qpa-scope">${esc(k.s)}</div>${k.h ? `<div class="qpa-scope"><i>Measure: ${esc(k.h)}</i></div>` : ''}</td><td style="text-align:center"><b>${k.w}</b></td><td>${tCell}</td>
+        ${showSelf ? `<td>${aCell}</td><td>${E ? qSel(g.selfRating, `setQpaGoal(${i},'selfRating',this.value)`) : qRo(g.selfRating)}</td>` : ''}
+        ${showMgr ? `<td>${M ? qSel(g.apprRating, `setQpaGoal(${i},'apprRating',this.value)`) : qRo(g.apprRating)}</td><td>${M ? qTa(Mm.r[i] || '', `setQpaR(${i},this.value)`, 2) : `<div class="qpa-txt">${esc(Mm.r[i]) || '—'}</div>`}</td>` : ''}
+        ${showMgr && showScore ? `<td style="text-align:center"><b id="qpaKs_${i}">${sc.rows[i] === null ? '—' : fmt(sc.rows[i])}</b></td>` : ''}</tr>`; }).join('')}
+    ${showMgr && showScore ? `<tr style="font-weight:700;background:#F1EBFD"><td></td><td>KRA Score (sum of weighted scores)</td><td style="text-align:center">80</td><td colspan="${showSelf ? 5 : 3}"></td><td style="text-align:center"><span id="qpaKraTot">${fmt(sc.kra)}</span></td></tr>` : ''}
+    </tbody></table></div></div>`;
+  if(T){
+    h += `<div class="section"><div class="section-head"><h2>Competency Assessment — 20 Points</h2></div>
+      <div class="note">These 6 competencies are rated at the end of the quarter (self rating and appraiser rating, equal weight).</div>
+      <ol style="margin:0;padding-left:20px;font-size:13px">${cfg.comps.map(c => `<li style="margin-bottom:4px"><b>${esc(c.n)}</b>${c.b ? ` — <span style="color:var(--muted)">${esc(c.b)}</span>` : ''}</li>`).join('')}</ol></div>`;
+    return h;
+  }
+  /* trackers */
+  (cfg.trackers || []).forEach(tb => {
+    const rows = qpaTrRows(tb);
+    h += `<div class="section"><div class="section-head"><h2>${esc(tb.title)}</h2></div>${tb.note ? `<div class="note">${esc(tb.note)}</div>` : ''}
+      <div style="overflow-x:auto"><table class="paf-table"><thead><tr>${tb.fixed ? `<th>${esc(tb.rowHead || '')}</th>` : ''}${tb.cols.map(c => `<th>${esc(c)}</th>`).join('')}${E && !tb.fixed ? '<th style="width:34px"></th>' : ''}</tr></thead><tbody>
+      ${rows.map((row, r) => `<tr>${tb.fixed ? `<td class="paf-rowhead">${esc(tb.fixed[r])}</td>` : ''}${tb.cols.map((c, ci) => `<td>${E ? `<input value="${esc(row[ci] || '')}" maxlength="300" onchange="setQpaTr('${tb.id}',${r},${ci},this.value)">` : (esc(row[ci] || '') || '<span style="color:#9AA6B5">—</span>')}</td>`).join('')}${E && !tb.fixed ? `<td><button class="small danger" onclick="delQpaTr('${tb.id}',${r})">✕</button></td>` : ''}</tr>`).join('')}
+      </tbody></table></div>${E && !tb.fixed ? `<button class="small" style="margin-top:6px" onclick="addQpaTr('${tb.id}')">+ Add row</button>` : ''}</div>`;
+  });
+  /* 5. performance factors */
+  h += `<div class="section"><div class="section-head"><h2>Performance Factors and Appraiser's Comments</h2></div>
+    <div class="note">Refer to specific KRA / target numbers and examples.</div>
+    <div style="overflow-x:auto"><table class="paf-table"><thead><tr><th style="width:22%">Factor</th><th style="width:26%">Guidance</th><th>Employee's Comments</th>${showMgr ? "<th>Appraiser's Comments</th>" : ''}</tr></thead><tbody>
+    ${QPA_FACTORS.map((f, i) => `<tr><td><b>${esc(f.label)}</b></td><td class="qpa-scope">${esc(cfg.factorG[i] || '')}</td><td>${E ? qTa(Q.f[f.id] || '', `setQpaF('${f.id}',this.value)`, 3) : `<div class="qpa-txt">${esc(Q.f[f.id]) || '—'}</div>`}</td>
+      ${showMgr ? `<td>${M ? qTa(Mm.fa[f.id] || '', `setQpaFA('${f.id}',this.value)`, 3) : `<div class="qpa-txt">${esc(Mm.fa[f.id]) || '—'}</div>`}</td>` : ''}</tr>`).join('')}
+    ${showMgr ? `<tr><td><b>Comments of Appraiser</b></td><td class="qpa-scope">${esc(cfg.factorG[3] || '')}</td><td colspan="2">${M ? qTa(state.texts.comments || '', `setText('comments',this.value)`, 3) : `<div class="qpa-txt">${esc(plainFromRich(state.texts.comments)) || '—'}</div>`}</td></tr>` : ''}
+    </tbody></table></div></div>`;
+  /* 6. competencies */
+  const ss = qpaScores('self');
+  h += `<div class="section"><div class="section-head"><h2>Competency Assessment — 20 Points</h2><span class="weight-badge">6 competencies · equal weight</span></div>
+    <div class="note">Rate each competency from 1 to 5 based on demonstrated behaviour during the quarter.</div>
+    <div style="overflow-x:auto"><table class="paf-table"><thead><tr><th style="width:30px">#</th><th>Competency</th><th>Expected Behaviour / Evidence</th><th style="width:150px">Self Rating</th>${showMgr ? '<th style="width:150px">Appraiser Rating</th><th style="min-width:150px">Remarks</th>' : ''}</tr></thead><tbody>
+    ${cfg.comps.map((c, i) => { const a = qAttr(i) || {}; return `<tr><td>${i+1}</td><td><b>${esc(c.n)}</b></td><td class="qpa-scope">${esc(c.b) || '—'}</td>
+      <td>${E ? qSel(a.rating, `setQpaAttr(${i},'rating',this.value)`) : qRo(a.rating)}</td>
+      ${showMgr ? `<td>${M ? qSel(a.apprRating, `setQpaAttr(${i},'apprRating',this.value)`) : qRo(a.apprRating)}</td><td>${M ? qTa(Mm.cr[i] || '', `setQpaCR(${i},this.value)`, 1) : `<div class="qpa-txt">${esc(Mm.cr[i]) || '—'}</div>`}</td>` : ''}</tr>`; }).join('')}
+    </tbody></table></div></div>`;
+  /* 8. score summary (manager / admin; employee after final) */
+  if(showScore) h += `<div class="section mgr-box" id="qpaSum">${qpaSummaryHtml(showMgr)}</div>`;
+  /* 9. learnings */
+  const ln = qpaLnRows();
+  h += `<div class="section"><div class="section-head"><h2>Learnings</h2>${E ? '<button class="small" onclick="addQpaLn()">+ Add Row</button>' : ''}</div>
+    <div class="note">Key learnings from reviews, customer interactions, site visits, training, reading or other activities, and how they will be applied.</div>
+    <table class="paf-table"><thead><tr><th style="width:32%">Source / Activity</th><th>Key Learnings and Application</th></tr></thead><tbody>
+    ${ln.map((r, i) => `<tr><td>${E ? `<input value="${esc(r[0])}" maxlength="300" onchange="setQpaLn(${i},0,this.value)">` : (esc(r[0]) || '—')}</td><td>${E ? `<input value="${esc(r[1])}" maxlength="1000" onchange="setQpaLn(${i},1,this.value)">` : (esc(r[1]) || '—')}</td></tr>`).join('')}</tbody></table></div>`;
+  /* 10. training */
+  h += `<div class="section"><div class="section-head"><h2>Training Need Identification</h2>${E ? '<button class="small" onclick="addTrainingRow()">+ Add Row</button>' : ''}</div>
+    <table class="train-table"><thead><tr><th>Training Need</th><th>Expected Benefit After Training</th><th>How Fulfilled (Internal Faculty / Self-study / Outside Training)</th>${E ? '<th style="width:50px"></th>' : ''}</tr></thead>
+    <tbody>${state.training.length ? state.training.map(t => !E || t.saved ? `<tr><td>${esc(t.need)}</td><td>${esc(t.benefit)}</td><td>${esc(t.fulfilled)}</td>${E ? '<td></td>' : ''}</tr>` : `
+      <tr><td><input value="${esc(t.need)}" maxlength="300" onchange="setTrain('${t.id}','need',this.value)"></td><td><input value="${esc(t.benefit)}" maxlength="300" onchange="setTrain('${t.id}','benefit',this.value)"></td>
+      <td><input value="${esc(t.fulfilled)}" maxlength="300" onchange="setTrain('${t.id}','fulfilled',this.value)"></td><td><button class="small danger" onclick="removeTrainingRow('${t.id}')">✕</button></td></tr>`).join('')
+      : `<tr><td colspan="4" class="empty">${E ? 'No training needs added yet.' : 'None.'}</td></tr>`}</tbody></table></div>`;
+  /* 13. employee comments */
+  h += `<div class="section"><div class="section-head"><h2>Employee Comments</h2></div>
+    ${E ? qTa(Q.ec || '', 'setQpaEC(this.value)', 3, 'Any comments on this quarter’s appraisal') : qRo(Q.ec)}</div>`;
+  /* 11-12. manager */
+  if(showMgr){
+    h += `<div class="section mgr-box"><div class="section-head"><h2>${esc(cfg.mgrTitle)}</h2></div>
+      ${cfg.mgrQs.map((q, i) => `<div style="margin-bottom:10px"><label style="text-transform:none;letter-spacing:0;font-size:12.5px;color:var(--text);font-weight:600">${esc(q)}${i === 0 && M ? ' <span class="req">*</span>' : ''}</label>${M ? qTa(Mm.oq[i] || '', `setQpaOQ(${i},this.value)`, 2) : qRo(Mm.oq[i])}</div>`).join('')}
+      <label style="margin-top:6px">Agreed priorities and actions for the next quarter</label>
+      <div style="overflow-x:auto"><table class="paf-table"><thead><tr><th>KRA</th><th>Key target for next quarter</th><th style="width:150px">Target date</th></tr></thead><tbody>
+      ${cfg.kras.map((k, i) => { const np = Mm.np[i] || {}; return `<tr><td>${esc(k.n)}</td><td>${M ? qIn(np.t || '', `setQpaNP(${i},'t',this.value)`) : (esc(np.t) || '—')}</td><td>${M ? `<input type="date" value="${esc(np.d || '')}" onchange="setQpaNP(${i},'d',this.value)">` : (esc(np.d) || '—')}</td></tr>`; }).join('')}
+      </tbody></table></div></div>
+      <div class="section mgr-box"><div class="section-head"><h2>Development / Recognition Recommendation</h2></div>
+      <table class="paf-table"><tbody>${QPA_RECO.map(rc => `<tr><td style="width:36%"><b>${esc(rc.label)}</b></td><td>${rc.text ? (M ? qIn(Mm.rec[rc.id] || '', `setQpaRec('${rc.id}',this.value)`) : (esc(Mm.rec[rc.id]) || '—'))
+        : rc.opts.map(op => M ? `<label style="display:inline-flex;gap:5px;align-items:center;margin:0 14px 0 0;text-transform:none;letter-spacing:0;font-size:12.5px;color:var(--text)"><input type="radio" style="width:auto" name="rec_${rc.id}" ${Mm.rec[rc.id] === op ? 'checked' : ''} onchange="setQpaRec('${rc.id}','${op}')"> ${esc(op)}</label>` : `<span style="margin-right:14px">${Mm.rec[rc.id] === op ? '☑' : '☐'} ${esc(op)}</span>`).join('')}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+  return h;
+}
+function qpaSummaryHtml(showMgr){
+  const s = qpaScores('self'), m = qpaScores('appr');
+  const cell = (x, ok) => ok ? fmt(x) : 'Pending';
+  return `<div class="section-head"><h2>Final Performance Score</h2><span class="weight-badge">KRA 80 + Competency 20 = 100</span></div>
+    <div style="overflow-x:auto"><table class="paf-table"><thead><tr><th>Assessment Component</th><th>Maximum</th><th>Self</th>${showMgr ? '<th>Appraiser</th>' : ''}</tr></thead><tbody>
+    <tr><td>KRA Assessment (sum of Rating ÷ 5 × Weight)</td><td>80</td><td>${cell(s.kra, s.kDone === s.rows.length)}</td>${showMgr ? `<td>${cell(m.kra, m.kDone === m.rows.length)}</td>` : ''}</tr>
+    <tr><td>Average competency rating (of 6)</td><td>5</td><td>${cell(s.avg, s.cDone === 6)}</td>${showMgr ? `<td>${cell(m.avg, m.cDone === 6)}</td>` : ''}</tr>
+    <tr><td>Competency Assessment (Average ÷ 5 × 20)</td><td>20</td><td>${cell(s.comp, s.cDone === 6)}</td>${showMgr ? `<td>${cell(m.comp, m.cDone === 6)}</td>` : ''}</tr>
+    <tr style="font-weight:700;background:#F1EBFD"><td>FINAL PERFORMANCE SCORE</td><td>100</td><td>${cell(s.total, s.complete)}</td>${showMgr ? `<td style="color:#6D28D9;font-size:16px">${cell(m.total, m.complete)}</td>` : ''}</tr>
+    <tr><td>Performance Rating</td><td></td><td>${s.complete ? qpaBand(s.total) : '—'}</td>${showMgr ? `<td><b>${m.complete ? qpaBand(m.total) : '—'}</b></td>` : ''}</tr>
+    </tbody></table></div>
+    <div class="note" style="margin:8px 0 0">90–100 Outstanding · 80–89.99 Very Good · 70–79.99 Good / Meets Expectations · 60–69.99 Needs Improvement · below 60 Unsatisfactory.</div>`;
+}
+function refreshQpaScore(){
+  if(!isQpa()) return;
+  const m = qpaScores('appr');
+  m.rows.forEach((x, i) => { const el = document.getElementById('qpaKs_' + i); if(el) el.textContent = x === null ? '—' : fmt(x); });
+  const t = document.getElementById('qpaKraTot'); if(t) t.textContent = fmt(m.kra);
+  const box = document.getElementById('qpaSum'); if(box) box.innerHTML = qpaSummaryHtml(state.mode === 'team' || state.mode === 'admin' || state.mgrDone);
+}
+/* ---- Super Admin final box for QPA ---- */
+function qpaFinalHtml(canAdm){
+  const m = qpaScores('appr');
+  return `<div class="section adm-box"><div class="section-head"><h2>Final Management Decision (Super Admin)</h2></div>
+    <div class="note">Manager final score: <b>${m.complete ? fmt(m.total) + ' / 100 — ' + qpaBand(m.total) : 'Pending'}</b></div>
+    <label>Final Performance Rating ${canAdm ? '<span class="req">*</span>' : ''}</label>
+    <div class="overall-options" style="margin-bottom:14px;">${QPA_BANDS.map(l => `<div class="overall-opt ${state.final.rating===l?'selected':''}" ${canAdm ? `onclick="setFinal('rating','${l}')"` : ''}>${l}</div>`).join('')}</div>
+    <label>Final Management Decision ${canAdm ? '<span class="req">*</span>' : ''}</label>
+    <div class="overall-options" style="margin-bottom:14px;">${QPA_DECISIONS.map(l => `<div class="overall-opt ${state.final.decision===l?'selected':''}" ${canAdm ? `onclick="setFinal('decision','${l}')"` : ''}>${l}</div>`).join('')}</div>
+    <div class="two-col">
+      <div><label>Final variable payout for this quarter (₹) ${canAdm ? '<span class="req">*</span>' : ''}</label>${canAdm ? `<input id="finPay" type="number" min="0" step="0.01" value="${esc(state.final.payout)}" oninput="setFinal('payout',this.value)"><div class="note" style="margin:4px 0 0;">Auto-filled from the calculation above (<span id="finCalc">${money(hodCalc().payout)}</span>).</div>` : `<div class="ro"><b>${state.final.payout !== '' ? money(state.final.payout) : '—'}</b></div>`}</div>
+      <div><label>Remarks</label>${canAdm ? `<textarea maxlength="3000" onchange="setFinal('remark',this.value)">${esc(state.final.remark)}</textarea>` : `<div class="ro">${esc(state.final.remark) || '—'}</div>`}</div>
+    </div>${state.final.by ? `<div class="note" style="margin:10px 0 0;">Approved by ${esc(state.final.by)}</div>` : ''}</div>`;
+}
+function qpaReviewHtml(){
+  const canMgr = state.mode === 'team' && state.phase === 'done' && !state.mgrDone && !state.finalDone;
+  const canAdm = state.mode === 'admin' && state.mgrDone && !state.finalDone;
+  return `${state.finalDone ? `<div class="lock-note">🔒 <div><b>Final — approved.</b> This appraisal is locked for everyone.</div></div>` : (!canMgr && !canAdm ? `<div class="lock-note">🔒 <div><b>View only.</b> ${state.mgrDone ? 'Manager rating is submitted.' : 'Waiting for the manager rating.'}</div></div>` : '')}
+    ${qpaHtml({ stage:state.mode === 'team' ? 'mgr' : 'admin', canMgr })}
+    ${state.mode === 'admin' ? hodBoxHtml(canAdm) + qpaFinalHtml(canAdm) : ''}`;
+}
+/* ---- goal description JSON ---- */
+function qpaDesc(qi){
+  const d = { v:1, tpl:(qpaCfg() || {}).key, k:qi, t:state.qpa.t[qi] || {}, a:state.qpa.a[qi] || {}, r:state.qpam.r[qi] || '' };
+  if(qi === 0) d.h = state.qpa.h || {};
+  return '[QPA]' + JSON.stringify(d);
+}
+function qpaActualText(qi){
+  const k = qpaCfg().kras[qi], a = state.qpa.a[qi] || {};
+  const parts = k.m ? k.m.map((m, j) => (a.ma || [])[j] ? m + ': ' + a.ma[j] : '').filter(Boolean) : [];
+  if(a.a) parts.push(a.a);
+  return parts.join(' | ').slice(0, 1900);
+}
+/* ---- STEP 1: targets ---- */
+function validateQpaTargets(){
+  const cfg = qpaCfg(); if(!cfg) return 'Template not found.';
+  for(let i = 0; i < cfg.kras.length; i++){ const k = cfg.kras[i], t = state.qpa.t[i] || {};
+    const ok = k.m ? (t.mt || []).some(x => String(x || '').trim()) : String(t.t || '').trim();
+    if(!ok) return `KRA ${i+1} (${k.n}): enter the quarterly target.`; }
+  return '';
+}
+async function submitQpaTargets(){
+  if(state.busy) return;
+  const p = validateQpaTargets(); if(p){ setStatus('❌ ' + p, false); return; }
+  const cfg = qpaCfg(), q = state.quarter, y = state.year;
+  const ok = await confirmBox((state.revisionMode ? 'Submit revised targets ' : 'Submit targets ') + q + ' ' + y + '?',
+    `${cfg.kras.length} KRAs (80 points) and 6 competencies (20 points) will be saved for <b>${esc(cfg.name)}</b>.<br><br>At the end of the quarter, open <b>Self Rating</b> to enter actual achievement and ratings.`, 'Yes, submit targets');
+  if(!ok) return;
+  lock(true); busyOverlay('Saving your targets…');
+  let saved = false, errMsg = '';
+  try{
+    await call('save_targets', { quarter:q, year:y, template:'qpa', revision_mode:!!state.revisionMode, revision_from:state.revisionBase,
+      kras:cfg.kras.map((k, i) => ({ name:k.n, description:'', weightage:k.w, goals:[{ name:k.n, html:qpaDesc(i) }] })),
+      attributes:cfg.comps.map(c => ({ name:c.n })) });
+    saved = true;
+  }catch(err){ errMsg = err.message; if(err.network && !state.revisionMode){ try{ const c = await call('load', { quarter:q, year:y }); if(c.phase && c.phase !== 'targets') saved = true; }catch(e){} } }
+  busyOverlay(null); lock(false);
+  if(saved){ clearDraft(); state.revisionMode = false; state.justSaved = true; refreshPeriods(true); await loadPeriod(); setStatus('✅ Targets submitted for ' + q + ' ' + y + '. At the end of the quarter, open Self Rating.', true); }
+  else setStatus('❌ ' + errMsg + ' Your entries are kept — please try Submit again.', false);
+}
+async function startQpaRevision(){
+  if(state.busy || state.phase !== 'rating') return;
+  state.mode = 'new'; show('periodChips', false); show('quarterRow', false); show('yearBox', false);
+  await startAppraisalRevision();
+}
+/* ---- STEP 2: self appraisal ---- */
+function validateQpaSelf(){
+  const cfg = qpaCfg();
+  for(let i = 0; i < cfg.kras.length; i++){ const g = qGoal(i);
+    if(!g) return 'KRA ' + (i+1) + ' is missing — reload the page.';
+    if(!/^[1-5]$/.test(String(g.selfRating))) return `KRA ${i+1}: select your self rating.`;
+    if(!qpaActualText(i)) return `KRA ${i+1}: enter the actual achievement.`; }
+  for(let i = 0; i < cfg.comps.length; i++){ const a = qAttr(i); if(!a) return 'Competencies are missing for this quarter — contact HR.'; if(!/^[1-5]$/.test(String(a.rating))) return `Competency ${i+1} (${cfg.comps[i].n}): select your self rating.`; }
+  if(JSON.stringify(qpaEmpData()).length > 60000) return 'The answers are too long — please shorten them.';
+  return '';
+}
+function qpaEmpData(){ const Q = state.qpa; return { v:1, sq:Q.sq, tr:Q.tr, f:Q.f, ln:(Q.ln || []).filter(r => r[0] || r[1]), ec:Q.ec }; }
+async function submitQpaSelf(){
+  if(state.busy) return;
+  const p = validateQpaSelf(); if(p){ setStatus('❌ ' + p, false); return; }
+  const s = qpaScores('self'), q = state.quarter, y = state.year;
+  const ok = await confirmBox('Submit self appraisal ' + q + ' ' + y + '?', `Your self score: KRA <b>${fmt(s.kra)} / 80</b> + Competency <b>${fmt(s.comp)} / 20</b> = <b>${fmt(s.total)} / 100</b>.<br><br>After submitting, this quarter is locked and goes to your ${esc(qpaCfg().reviewer)}.`, 'Yes, submit');
+  if(!ok) return;
+  lock(true); busyOverlay('Saving your self appraisal…');
+  let saved = false, errMsg = '', res = null;
+  const ln = (state.qpa.ln || []).filter(r => r[0] || r[1]).map(r => (r[0] ? r[0] + ': ' : '') + r[1]).join('\n');
+  try{
+    res = await call('save_rating', { quarter:q, year:y,
+      goals:qpaCfg().kras.map((k, i) => { const g = qGoal(i); g.achievement = qpaActualText(i); return { id:g.recId, achievement:g.achievement, self_rating:String(g.selfRating), desc:qpaDesc(i) }; }),
+      attributes:qpaCfg().comps.map((c, i) => { const a = qAttr(i); return { id:a.recId, rating:String(a.rating) }; }),
+      training:state.training.filter(t => !t.saved && t.need.trim()).map(t => ({ need:t.need.trim(), benefit:t.benefit || '', fulfilled:t.fulfilled || '' })),
+      facilitating:state.qpa.f.fac || '', constraining:state.qpa.f.con || '', outstanding:state.qpa.f.out || '', comments:'', learnings:ln, overall:'',
+      qpa_data:JSON.stringify(qpaEmpData()) });
+    saved = true;
+  }catch(err){ errMsg = err.message; if(err.network || /already submitted/i.test(err.message)){ try{ const c = await call('load', { quarter:q, year:y }); if(c.phase === 'done') saved = true; }catch(e){} } }
+  busyOverlay(null); lock(false);
+  if(saved){ clearDraft(); refreshPeriods(true); await loadPeriod(); renderPeriodChips();
+    setStatus('✅ Self appraisal submitted. This quarter is now locked.' + (res && res.qpa_warning ? ' ⚠ ' + res.qpa_warning : ''), !(res && res.qpa_warning)); }
+  else setStatus('❌ ' + errMsg + ' Your entries are kept — please try Submit again.', false);
+}
+/* ---- manager ---- */
+async function submitQpaManager(){
+  if(state.busy) return;
+  const cfg = qpaCfg();
+  for(let i = 0; i < cfg.kras.length; i++){ const g = qGoal(i); if(!g || !/^[1-5]$/.test(String(g.apprRating))){ setStatus(`❌ KRA ${i+1}: select the appraiser rating.`, false); return; } }
+  for(let i = 0; i < cfg.comps.length; i++){ const a = qAttr(i); if(!a || !/^[1-5]$/.test(String(a.apprRating))){ setStatus(`❌ Competency ${i+1}: select the appraiser rating.`, false); return; } }
+  if(!String(state.qpam.oq[0] || '').trim()){ setStatus('❌ Fill: ' + cfg.mgrQs[0] + '.', false); return; }
+  const mq = JSON.stringify({ v:1, r:state.qpam.r, cr:state.qpam.cr, fa:state.qpam.fa, oq:state.qpam.oq, np:state.qpam.np, rec:state.qpam.rec });
+  if(mq.length > 60000){ setStatus('❌ The comments are too long — please shorten them.', false); return; }
+  const m = qpaScores('appr'), who = (state.subject && state.subject.name) || state.target;
+  const ok = await confirmBox('Submit appraiser rating?', `<b>${esc(who)}</b> — ${state.quarter} ${state.year}<br>KRA <b>${fmt(m.kra)} / 80</b> + Competency <b>${fmt(m.comp)} / 20</b> = <b>${fmt(m.total)} / 100</b> (${qpaBand(m.total)})<br><br>After submitting, your rating is locked and goes to the Super Admin.`, 'Yes, submit');
+  if(!ok) return;
+  const tg = state.target, q = state.quarter, y = state.year;
+  lock(true); busyOverlay('Saving appraiser rating…');
+  let saved = false, errMsg = '', res = null;
+  try{
+    res = await call('mgr_save', { target:tg, quarter:q, year:y,
+      goals:cfg.kras.map((k, i) => { const g = qGoal(i); return { id:g.recId, appraiser_rating:String(g.apprRating), desc:qpaDesc(i) }; }),
+      attributes:cfg.comps.map((c, i) => { const a = qAttr(i); return { id:a.recId, appraiser_rating:String(a.apprRating) }; }),
+      manager_remark:state.qpam.oq[0] || '', comments:plainFromRich(state.texts.comments || ''), qpa_manager_data:mq });
+    saved = true;
+  }catch(err){ errMsg = err.message; if(err.network || /already submitted/i.test(err.message)){ try{ const c = await call('mgr_load', { target:tg, quarter:q, year:y }); if(c.mgr_done) saved = true; }catch(e){} } }
+  busyOverlay(null); lock(false);
+  if(saved){ await loadPeriod(); setStatus('✅ Appraiser rating submitted and locked. It now goes to the Super Admin.' + (res && res.qpa_warning ? ' ⚠ ' + res.qpa_warning : ''), !(res && res.qpa_warning)); }
+  else setStatus('❌ ' + errMsg + ' Your ratings are kept on screen — please try Submit again.', false);
+}
+/* ---- PDF (landscape) ---- */
+function buildQpaPdfHtml(m){
+  const cfg = m.cfg, Q = m.qpa, Mm = m.qpam, P = s => pdfMultiline(s || ''), E = s => pdfEsc(s || '');
+  const quarterCells = PDF_QUARTERS.map(qq => { const sel = qq.id === m.quarter; return `<td class="${sel?'pa-qsel':''}">${sel ? `<b>${qq.label.split(':')[0]}:</b>${qq.label.substring(qq.label.indexOf(':')+1)} ${E(m.year)}` : qq.label}</td>`; }).join('');
+  const det = [['Employee Name', m.employeeName], ['Employee ID', m.employeeId], ['Department', cfg.dept + (m.department ? ' (' + m.department + ')' : '')], ['Designation', cfg.name], ['Reporting Manager', m.appraiser], ['Appraisal Type', 'Quarterly']]
+    .concat((cfg.head || []).map(f => [f.label, (Q.h || {})[f.id]]));
+  let detRows = ''; for(let i = 0; i < det.length; i += 2) detRows += `<tr><td class="pa-b" style="width:18%">${E(det[i][0])}</td><td style="width:32%">${E(det[i][1])}</td><td class="pa-b" style="width:18%">${det[i+1] ? E(det[i+1][0]) : ''}</td><td>${det[i+1] ? E(det[i+1][1]) : ''}</td></tr>`;
+  const kraRows = cfg.kras.map((k, i) => { const r = m.kr[i], t = (Q.t || [])[i] || {}, a = (Q.a || [])[i] || {};
+    const tt = k.m ? k.m.map((x, j) => `${E(x)}: <b>${E((t.mt || [])[j])}</b>`).join('<br>') : P(t.t);
+    const aa = (k.m ? k.m.map((x, j) => `${E(x)}: <b>${E((a.ma || [])[j])}</b>`).join('<br>') + (a.a ? '<br>' + P(a.a) : '') : P(a.a));
+    return `<tr class="pa-avoid"><td>${i+1}</td><td><b>${E(k.n)}</b><div style="font-size:10px">${E(k.s)}</div></td><td class="pa-rc">${k.w}</td><td>${tt}</td><td>${aa}</td><td class="pa-rc">${E(r.self)}</td><td class="pa-rc">${E(r.appr)}</td><td>${P((Mm.r || [])[i])}</td><td class="pa-rc">${/^[1-5]$/.test(String(r.appr)) ? pdfFmt(r.appr / 5 * k.w, 2) : ''}</td></tr>`; }).join('');
+  const trk = (cfg.trackers || []).map(tb => { const rows = ((Q.tr || {})[tb.id] && Q.tr[tb.id].length) ? Q.tr[tb.id] : (tb.fixed ? tb.fixed.map(() => tb.cols.map(() => '')) : [tb.cols.map(() => '')]);
+    return `<div class="pa-b pa-sub2">${E(tb.title)}</div><table class="pa-grid pp-tbl"><tr>${tb.fixed ? `<th>${E(tb.rowHead)}</th>` : ''}${tb.cols.map(c => `<th>${E(c)}</th>`).join('')}</tr>${rows.map((row, r) => `<tr class="pa-avoid">${tb.fixed ? `<td class="pa-b">${E(tb.fixed[r])}</td>` : ''}${tb.cols.map((c, ci) => `<td>${P(row[ci])}</td>`).join('')}</tr>`).join('')}</table>`; }).join('');
+  const fac = QPA_FACTORS.map((f, i) => `<tr class="pa-avoid"><td class="pa-b" style="width:22%">${E(f.label)}</td><td>${P((Q.f || {})[f.id])}</td><td>${P((Mm.fa || {})[f.id])}</td></tr>`).join('') + `<tr class="pa-avoid"><td class="pa-b">Comments of Appraiser</td><td colspan="2">${P(m.appComments)}</td></tr>`;
+  const comp = cfg.comps.map((c, i) => `<tr class="pa-avoid"><td>${i+1}. <b>${E(c.n)}</b>${c.b ? `<div style="font-size:10px">${E(c.b)}</div>` : ''}</td><td class="pa-rc">${E(m.cr[i].self)}</td><td class="pa-rc">${E(m.cr[i].appr)}</td><td>${P((Mm.cr || [])[i])}</td></tr>`).join('');
+  const S = m.sc, A = m.ac, f2 = (x, ok) => ok ? pdfFmt(x, 2) : '';
+  const ln = (Q.ln || []).filter(r => r[0] || r[1]); const tr = (m.training || []).filter(t => t && (t.need || t.benefit || t.fulfilled));
+  return `<div class="pa-pdf pa-land">
+  <div class="pa-page">
+    <div class="pa-head"><img class="pa-logo" src="${PDF_LOGO}" alt="MEGA"><div><div class="pa-title">QUARTERLY PERFORMANCE APPRAISAL (QPA) FORM</div><div class="pa-b">POSITION: ${E(cfg.title)}</div></div></div>
+    <table class="pa-qtable"><tr>${quarterCells}</tr></table>
+    <table class="pa-grid">${detRows}</table>
+    <div class="pa-b pa-sub2">Employee Self-Appraisal</div>
+    ${cfg.selfQs.map((q, i) => `<div class="pp-q pa-avoid"><span class="pp-ql">${i+1}. ${E(q)}:</span> ${P((Q.sq || [])[i])}</div>`).join('')}
+  </div>
+  <div class="pa-page pa-page2">
+    <div class="pa-b" style="font-size:13px">KRA ASSESSMENT — 80 POINTS</div>
+    <table class="pa-grid pp-tbl"><tr><th>#</th><th style="width:30%">KRA / Key Result Area and Scope</th><th>Weight</th><th>Quarterly Target</th><th>Actual Achievement</th><th>Self Rating</th><th>Appraiser Rating</th><th>Remarks</th><th>Score</th></tr>
+      ${kraRows}<tr><td></td><td class="pa-b">KRA Score</td><td class="pa-rc pa-b">80</td><td colspan="5"></td><td class="pa-rc pa-b">${f2(A.kra, A.kDone === cfg.kras.length)}</td></tr></table>
+    ${trk}
+  </div>
+  <div class="pa-page pa-page2">
+    <div class="pa-b">Performance Factors and Appraiser's Comments</div>
+    <table class="pa-grid pp-tbl"><tr><th>Factor</th><th>Employee's Comments</th><th>Appraiser's Comments</th></tr>${fac}</table>
+    <div class="pa-b pa-sub2">Competency Assessment — 20 Points</div>
+    <table class="pa-grid pp-tbl"><tr><th>Competency</th><th>Self Rating</th><th>Appraiser Rating</th><th>Remarks</th></tr>${comp}
+      <tr><td class="pa-b">Average Competency Rating</td><td class="pa-rc">${f2(S.avg, S.cDone === 6)}</td><td class="pa-rc">${f2(A.avg, A.cDone === 6)}</td><td></td></tr>
+      <tr><td class="pa-b">Competency Score (Average ÷ 5 × 20)</td><td class="pa-rc">${f2(S.comp, S.cDone === 6)}</td><td class="pa-rc">${f2(A.comp, A.cDone === 6)}</td><td></td></tr></table>
+    <div class="pa-b pa-sub2">Final Performance Score</div>
+    <table class="pa-grid pp-small"><tr><th>Assessment Component</th><th>Maximum</th><th>Self</th><th>Appraiser</th></tr>
+      <tr><td>KRA Assessment</td><td class="pa-rc">80</td><td class="pa-rc">${f2(S.kra, S.kDone === cfg.kras.length)}</td><td class="pa-rc">${f2(A.kra, A.kDone === cfg.kras.length)}</td></tr>
+      <tr><td>Competency Assessment</td><td class="pa-rc">20</td><td class="pa-rc">${f2(S.comp, S.cDone === 6)}</td><td class="pa-rc">${f2(A.comp, A.cDone === 6)}</td></tr>
+      <tr><td class="pa-b">FINAL PERFORMANCE SCORE</td><td class="pa-rc pa-b">100</td><td class="pa-rc pa-b">${f2(S.total, S.complete)}</td><td class="pa-rc pa-b">${f2(A.total, A.complete)}</td></tr>
+      <tr><td class="pa-b">Performance Rating</td><td></td><td class="pa-rc">${S.complete ? qpaBand(S.total) : ''}</td><td class="pa-rc pa-b">${m.finalRating || (A.complete ? qpaBand(A.total) : '')}</td></tr></table>
+  </div>
+  <div class="pa-page pa-page2">
+    <div class="pa-b">Learnings</div>
+    <table class="pa-grid pp-tbl"><tr><th style="width:30%">Source / Activity</th><th>Key Learnings and Application</th></tr>${(ln.length ? ln : [['','']]).map(r => `<tr class="pa-avoid"><td>${P(r[0])}</td><td>${P(r[1])}</td></tr>`).join('')}</table>
+    <div class="pa-b pa-sub2">Training Need Identification</div>
+    <table class="pa-grid pa-train"><tr><th>Training Need</th><th>Expected Benefit After Training</th><th>How Fulfilled (Internal Faculty / Self-study / Outside Training)</th></tr>${(tr.length ? tr : [{}]).map(t => `<tr class="pa-avoid"><td>${P(t.need)}</td><td>${P(t.benefit)}</td><td>${P(t.fulfilled)}</td></tr>`).join('')}</table>
+    <div class="pa-b pa-sub2">${E(cfg.mgrTitle)}</div>
+    ${cfg.mgrQs.map((q, i) => `<div class="pp-q pa-avoid"><span class="pp-ql">${E(q)}:</span> ${P((Mm.oq || [])[i])}</div>`).join('')}
+    <table class="pa-grid pp-tbl"><tr><th>KRA</th><th>Key target for next quarter</th><th>Target date</th></tr>${cfg.kras.map((k, i) => { const np = (Mm.np || [])[i] || {}; return `<tr class="pa-avoid"><td>${E(k.n)}</td><td>${P(np.t)}</td><td>${E(np.d)}</td></tr>`; }).join('')}</table>
+    <div class="pa-b pa-sub2">Development / Recognition Recommendation</div>
+    <table class="pa-grid pp-small">${QPA_RECO.map(rc => `<tr><td class="pa-b">${E(rc.label)}</td><td>${rc.text ? P((Mm.rec || {})[rc.id]) : rc.opts.map(op => `${(Mm.rec || {})[rc.id] === op ? '☑' : '☐'} ${E(op)}`).join(' &nbsp; ')}</td></tr>`).join('')}</table>
+    <div class="pa-b pa-sub2">Employee Comments</div><div class="pa-fill">${P(Q.ec)}</div>
+    <div class="pa-p">Final Management Decision: ${QPA_DECISIONS.map(d => `${m.finalDecision === d ? '☑' : '☐'} ${d}`).join(' &nbsp; ')}${m.finalRemark ? `<br>Remarks: ${P(m.finalRemark)}` : ''}</div>
+    <table class="pa-grid pp-small"><tr><th>Approval Level</th><th>Name</th><th>Signature</th><th>Date</th></tr>${cfg.approvals.map(a => `<tr><td>${E(a)}</td><td style="height:24px"></td><td></td><td></td></tr>`).join('')}</table>
+  </div></div>`;
+}
+function qpaPdfModel(base){
+  const cfg = qpaCfg(); const S = qpaScores('self'), A = qpaScores('appr');
+  let dec = '', rem = state.final.remark || '';
+  const mm = /^\[([^\]]+)\]\s*/.exec(rem); if(mm && QPA_DECISIONS.includes(mm[1])){ dec = mm[1]; rem = rem.slice(mm[0].length); }
+  return Object.assign(base, { template:'qpa', cfg, qpa:state.qpa, qpam:state.qpam, sc:S, ac:A,
+    kr:cfg.kras.map((k, i) => { const g = qGoal(i) || {}; return { self:g.selfRating || '', appr:g.apprRating || '' }; }),
+    cr:cfg.comps.map((c, i) => { const a = qAttr(i) || {}; return { self:a.rating || '', appr:a.apprRating || '' }; }),
+    appComments:plainFromRich(state.texts.comments || ''), finalRating:state.final.rating, finalDecision:state.final.decision || dec, finalRemark:rem,
+    employeeId:((isOwnMode() ? state.me : state.subject) || {}).employee_id || '' });
+}
+
 /* ======================= STATUS / DRAFT ======================= */
 function setStatus(msg, ok){ const s = document.getElementById('statusText'); s.textContent = msg; s.classList.remove('ok','bad'); if(ok===true) s.classList.add('ok'); if(ok===false) s.classList.add('bad'); }
 function draftKey(){ return `mega_pa3::${state.me ? state.me.email : ''}::${state.quarter}::${state.year}::${state.phase}`; }
@@ -2234,10 +2903,10 @@ function saveDraft(){
   if(state.mode === 'view' || !isOwnMode()) return;
   if(!state.me || (state.phase !== 'targets' && state.phase !== 'rating')) return;
   const d = state.phase === 'targets'
-    ? { kras:state.kras, attributes:state.attributes, paf:state.paf, ldp:state.ldp, training:state.training.filter(t => !t.saved), overall:state.overallRating }
+    ? { kras:state.kras, attributes:state.attributes, paf:state.paf, ldp:state.ldp, qpa:state.qpa, training:state.training.filter(t => !t.saved), overall:state.overallRating }
     : { goals:Object.fromEntries(state.kras.flatMap(k => k.goals).map(g => [g.recId, { a:g.achievement, r:g.selfRating }])),
         attrs:Object.fromEntries(state.attributes.map(a => [a.recId, a.rating])),
-        training:state.training.filter(t => !t.saved), texts:state.texts, overall:state.overallRating };
+        training:state.training.filter(t => !t.saved), texts:state.texts, overall:state.overallRating, qpa:state.qpa };
   try{ localStorage.setItem(draftKey(), JSON.stringify(d)); }catch(e){}
 }
 function restoreDraft(){
@@ -2246,13 +2915,14 @@ function restoreDraft(){
   if(state.phase === 'targets'){
     if((!Array.isArray(d.kras) || !d.kras.length) && !d.ldp) return false;
     state.kras = d.kras || []; state.attributes = d.attributes || [];
-    if(d.ldp) state.ldp = d.ldp; if(d.paf) state.paf = d.paf; if(Array.isArray(d.training) && d.training.length) state.training = d.training; if(d.overall) state.overallRating = d.overall;
+    if(d.ldp) state.ldp = d.ldp; if(d.qpa) state.qpa = d.qpa; if(d.paf) state.paf = d.paf; if(Array.isArray(d.training) && d.training.length) state.training = d.training; if(d.overall) state.overallRating = d.overall;
   } else {
     state.kras.forEach(k => k.goals.forEach(g => { const x = d.goals && d.goals[g.recId]; if(x){ if(x.a && !g.achievement) g.achievement = x.a; if(x.r && !g.selfRating) g.selfRating = x.r; } }));
     state.attributes.forEach(a => { const r = d.attrs && d.attrs[a.recId]; if(r && !a.rating) a.rating = r; });
     if(Array.isArray(d.training)) state.training = state.training.filter(t => t.saved).concat(d.training);
     if(d.texts) Object.keys(state.texts).forEach(k => { if(!state.texts[k] && d.texts[k]) state.texts[k] = d.texts[k]; });
     if(d.overall && !state.overallRating) state.overallRating = d.overall;
+    if(d.qpa && isQpa()) ['a','sq','tr','f','ln','ec'].forEach(k => { if(d.qpa[k] !== undefined) state.qpa[k] = d.qpa[k]; });
   }
   const ids = [...state.kras.flatMap(k => [k.id, ...(k.goals||[]).map(g => g.id)]), ...state.attributes.map(a => a.id), ...state.training.map(t => t.id)];
   seq = Math.max(seq, ids.reduce((m, id) => Math.max(m, parseInt(String(id).slice(1)) || 0), 0) + 1);
@@ -2262,10 +2932,10 @@ function clearDraft(){ try{ localStorage.removeItem(draftKey()); }catch(e){} }
 
 /* ======================= SUBMIT ======================= */
 function mainAction(){
-  if(state.mode === 'team'){ submitManager(); return; }
+  if(state.mode === 'team'){ if(isQpa()) submitQpaManager(); else submitManager(); return; }
   if(state.mode === 'admin'){ submitFinal(); return; }
   if(state.mode === 'hod'){ submitHod(); return; }
-  if(state.phase === 'targets'){ if(isLeader()) submitLeader(); else if(isProject()) submitProject(); else submitTargets(); } else if(state.phase === 'rating') submitRating();
+  if(state.phase === 'targets'){ if(isQpa()) submitQpaTargets(); else if(isLeader()) submitLeader(); else if(isProject()) submitProject(); else submitTargets(); } else if(state.phase === 'rating'){ if(isQpa()) submitQpaSelf(); else submitRating(); }
 }
 function lock(on){ state.busy = on; document.getElementById('mainBtn').disabled = on; }
 function validateTargets(){
@@ -2471,6 +3141,7 @@ function periodHtml(){
 }
 function reviewHtml(){
   if(isLeader()) return leaderReviewHtml();
+  if(isQpa()) return qpaReviewHtml();
   const canMgr = state.mode === 'team' && state.phase === 'done' && !state.mgrDone && !state.finalDone;
   const canAdm = state.mode === 'admin' && state.mgrDone && !state.finalDone;
   const canHod = canHodNow();
@@ -2542,7 +3213,7 @@ function reviewHtml(){
 function setFinal(f, v){
   state.final[f] = v;
   if(f === 'payout') state.final.payoutEdited = true;
-  if(f === 'rating'){ const keep = window.scrollY; renderPage(); window.scrollTo(0, keep); }
+  if(f === 'rating' || f === 'decision'){ const keep = window.scrollY; renderPage(); window.scrollTo(0, keep); }
   markUnsaved();
 }
 function canHodNow(){ return false; /* HOD step removed — Super Admin decides */ }
@@ -2695,6 +3366,7 @@ async function submitFinal(){
   if(state.hod.company === '' || isNaN(cF.co) || cF.co < 0 || cF.co > 100){ setStatus('❌ Enter the Company performance % (0 to 100).', false); return; }
   if(isNaN(cF.mgr) || cF.mgr < 0 || cF.mgr > 100){ setStatus('❌ Individual Performance % must be 0 to 100.', false); return; }
   if(!state.final.rating){ setStatus('❌ Choose the Final Overall Rating.', false); return; }
+  if(isQpa() && !state.final.decision){ setStatus('❌ Choose the Final Management Decision.', false); return; }
   const pay = parseFloat(state.final.payout);
   if(state.final.payout === '' || isNaN(pay) || pay < 0){ setStatus('❌ Enter the final variable payout (₹).', false); return; }
   const who = (state.subject && state.subject.name) || state.target;
@@ -2704,7 +3376,7 @@ async function submitFinal(){
   lock(true); busyOverlay('Saving final decision…');
   let saved = false, errMsg = '';
   try{
-    await call('admin_save', { target:tg, quarter:q, year:y, final_rating:state.final.rating, final_payout:String(r2(pay)), final_remark:state.final.remark || '', yearly_variable:String(cF.yv), emp_pct:String(cF.ep), comp_pct:String(cF.cp), ips:String(r2(cF.mgr)), company_score:String(cF.co) });
+    await call('admin_save', { target:tg, quarter:q, year:y, final_rating:state.final.rating, final_payout:String(r2(pay)), final_remark:state.final.remark || '', final_decision:isQpa() ? (state.final.decision || '') : '', yearly_variable:String(cF.yv), emp_pct:String(cF.ep), comp_pct:String(cF.cp), ips:String(r2(cF.mgr)), company_score:String(cF.co) });
     saved = true;
   }catch(err){
     errMsg = err.message;
@@ -2787,7 +3459,8 @@ function downloadPdf(){
   if(!(state.phase === 'targets' || state.phase === 'rating' || state.phase === 'done')){ setStatus('Please wait — still loading.', null); return; }
   applyWeights();
   const me = (isOwnMode() ? state.me : state.subject) || {};
-  downloadAppraisalPdf({
+  const qw = m => isQpa() ? qpaPdfModel(m) : m;
+  downloadAppraisalPdf(qw({
     employeeName:me.name, department:me.department, appraiser:me.manager || '', year:state.year, quarter:state.quarter,
     kraSectionWeight:Math.round(kraTotal()*100)/100 || 100, roleSectionWeight:Math.round(roleTotal()*100)/100, ratingMap:RATING_PCT,
     kras:state.kras.map(k => ({ name:k.name, description:k.description, weightage:k.weightage,
@@ -2797,9 +3470,9 @@ function downloadPdf(){
     comments:state.texts.comments, learnings:state.texts.learnings, hodRemark:state.managerRemark || '',
     training:state.training.map(t => ({ need:t.need, benefit:t.benefit, fulfilled:t.fulfilled })),
     overallRating:state.overallRating || '',
-    template:isLeader() ? 'manager' : isProject() ? 'project' : 'general', paf:state.paf, ldp:state.ldp, finalRating:state.final.rating, finalRemark:state.final.remark,
+    template:isQpa() ? 'qpa' : isLeader() ? 'manager' : isProject() ? 'project' : 'general', paf:state.paf, ldp:state.ldp, finalRating:state.final.rating, finalRemark:state.final.remark,
     ratings:Object.fromEntries(PROJECT_KPIS.map(d => { const g = goalOfKpi(d.id) || {}; return [d.id, { self:g.selfRating || '', appr:g.apprRating || '' }]; }))
-  }, setStatus);
+  }), setStatus);
 }
 
 /* ======================= UTIL ======================= */
