@@ -1688,7 +1688,7 @@ function renderOverall(){
    Project Team KPIs keep the same Creator records: every KPI = one KRA with one task (Goal);
    the answers and tables of a KPI are stored as JSON in that task's Description ("[PAF]{...}").
    KPI benchmark (25/20/15/10/10/10/10 = 100) counts 80%, Role Attributes 20%. */
-function tplKey(t){ const s = String(t || '').toLowerCase(); return s.includes('project') ? 'project' : s.includes('purchase') ? 'purchase' : (s.includes('manager') || s.includes('leader')) ? 'manager' : 'general'; }
+function tplKey(t){ const s = String(t || '').toLowerCase().trim(); return s.includes('project') ? 'project' : s.includes('purchase') ? 'purchase' : (s === 'manager' || s.includes('leader')) ? 'manager' : 'general'; }
 function currentTemplate(){ const p = isOwnMode() ? state.me : state.subject; return tplKey(p && p.template); }
 function isProject(){ return currentTemplate() === 'project'; }
 const PROJECT_KPIS = [
