@@ -877,6 +877,7 @@ async function callOnce(action, payload){
     if(r && r.code === 'AUTH'){ expireSession(r.message); }
     throw new Error((r && r.message) ? r.message : 'Request failed.');
   }
+  if(!{ load:1, periods:1, mgr_load:1, admin_load:1, hod_load:1, team:1, admin_queue:1, hod_queue:1, ping:1, qpa_prev:1, plan_questions:1, diagnose:1, revision_check:1 }[action]) paCacheClear();
   return r;
 }
 
@@ -943,7 +944,7 @@ function backToEmail(){
   loginMsg('', null);
 }
 function logout(){
-  saveDraft();
+  saveDraft(); paCacheClear();
   try{ sessionStorage.removeItem(SESSION_KEY); }catch(e){}
   location.reload();
 }
@@ -1011,6 +1012,7 @@ function refreshPeriods(force){
   periodsPromise = call('periods', {}).then(r => {
     state.periods = normPeriods(r.periods); state.periodsLoaded = true;
     if(r.template && state.me){ state.me.template = r.template; state.me.template_source = r.template_source || state.me.template_source; try{ sessionStorage.setItem(SESSION_KEY, JSON.stringify({ auth:state.auth, me:state.me })); }catch(e){} }
+    if(state.mode === 'menu'){ const pend = state.periods.find(p => p.phase === 'rating') || state.periods[0]; if(pend) paPrefetch(pend.quarter, pend.year); if(!periodOf(currentQuarter(), new Date().getFullYear())) paPrefetch(currentQuarter(), String(new Date().getFullYear())); }
     renderMenuBadges(); if(state.mode === 'new') renderQuarters(); if(state.mode === 'rating' || state.mode === 'view') renderPeriodChips();
     return state.periods;
   }).finally(() => { periodsPromise = null; });
@@ -1057,7 +1059,7 @@ async function chooseRating(){
   setStatus('Finding your last appraisal…', null);
   const token = ++state.loadToken;
   try{
-    await refreshPeriods();
+    if(state.periodsLoaded) refreshPeriods(); else await refreshPeriods();
     if(token !== state.loadToken) return;
     const pending = state.periods.filter(p => p.phase === 'rating');
     const pick = pending[0] || null;
@@ -1091,7 +1093,7 @@ async function chooseView(q, y){
   setStatus('Loading your appraisals…', null);
   const token = ++state.loadToken;
   try{
-    await refreshPeriods(true);
+    if(state.periodsLoaded) refreshPeriods(true); else await refreshPeriods(true);
     if(token !== state.loadToken) return;
     const pick = (q && y && periodOf(q, y)) || state.periods[0] || null;
     if(!pick){ renderPeriodChips(); state.phase = 'none'; renderPage(); setStatus('No appraisals saved yet.', null); return; }
@@ -1119,6 +1121,28 @@ function renderQuarters(){
 function setQuarter(q){ if(state.busy || q === state.quarter) return; state.justSaved = false; saveDraft(); state.quarter = q; renderQuarters(); loadPeriod(); }
 function changeYear(){ if(state.busy){ document.getElementById('yearSelect').value = state.year; return; } state.justSaved = false; saveDraft(); state.year = document.getElementById('yearSelect').value; renderQuarters(); loadPeriod(); }
 
+/* ======================= FAST OPEN: quarter cache =======================
+   A quarter opens at once from this browser tab's copy, and is checked against Zoho in the background.
+   If Zoho has newer data (and nothing was typed yet) the page refreshes itself. Any save clears the copy. */
+const PA_CACHE = 'mega_pa_cache::';
+function paCacheKey(act, payload){ return PA_CACHE + [state.auth ? state.auth.email : '', act, payload.target || '', payload.quarter, payload.year].join('|'); }
+function paCacheGet(k){ try{ const x = JSON.parse(sessionStorage.getItem(k) || 'null'); return x && (Date.now() - x.t) < 30 * 60000 ? x.r : null; }catch(e){ return null; } }
+function paCachePut(k, r){ try{ sessionStorage.setItem(k, JSON.stringify({ t:Date.now(), r })); }catch(e){ paCacheClear(); } }
+function paCacheClear(){ try{ Object.keys(sessionStorage).filter(k => k.startsWith(PA_CACHE)).forEach(k => sessionStorage.removeItem(k)); }catch(e){} }
+function paPrefetch(q, y){
+  const k = paCacheKey('load', { quarter:q, year:y }); if(paCacheGet(k)) return;
+  call('load', { quarter:q, year:y }).then(r => paCachePut(k, r)).catch(() => {});
+}
+async function paRefreshInBackground(act, payload, k, token, startedAt){
+  try{
+    const fresh = await call(act, payload);
+    const old = paCacheGet(k); paCachePut(k, fresh);
+    if(token !== state.loadToken || state.busy) return;
+    if(JSON.stringify(old) === JSON.stringify(fresh)) return;
+    if((state.editedAt || 0) > startedAt) return;          // user is typing — keep the screen
+    state.cacheOnly = true; loadPeriod();
+  }catch(e){}
+}
 async function loadPeriod(){
   const token = ++state.loadToken;
   state.phase = 'loading'; resetData(); renderPage();
@@ -1127,7 +1151,11 @@ async function loadPeriod(){
     const act = state.mode === 'team' ? 'mgr_load' : state.mode === 'admin' ? 'admin_load' : state.mode === 'hod' ? 'hod_load' : 'load';
     const payload = { quarter:state.quarter, year:state.year };
     if(!isOwnMode()) payload.target = state.target;
-    const r = await call(act, payload);
+    const ck = paCacheKey(act, payload), cached = paCacheGet(ck), startedAt = Date.now();
+    let r;
+    if(cached){ r = cached; if(!state.cacheOnly) paRefreshInBackground(act, payload, ck, token, startedAt); }
+    else { r = await call(act, payload); paCachePut(ck, r); }
+    state.cacheOnly = false;
     if(token !== state.loadToken) return;
     if(isOwnMode()){ if(r.employee){ const keep = { is_manager:state.me.is_manager, is_admin:state.me.is_admin, is_hod:state.me.is_hod }; state.me = Object.assign(state.me || {}, r.employee); Object.assign(state.me, keep); } }
     else { state.subject = r.employee || {}; fillProfile(state.subject); }
@@ -3126,7 +3154,7 @@ function qpaPdfModel(base){ return Object.assign(base, { template:'qpa' }); }
 /* ======================= STATUS / DRAFT ======================= */
 function setStatus(msg, ok){ const s = document.getElementById('statusText'); s.textContent = msg; s.classList.remove('ok','bad'); if(ok===true) s.classList.add('ok'); if(ok===false) s.classList.add('bad'); }
 function draftKey(){ return `mega_pa3::${state.me ? state.me.email : ''}::${state.quarter}::${state.year}::${state.phase}`; }
-function markUnsaved(){ if(!isOwnMode()){ setStatus('Not submitted yet — click the Submit button when ready.', null); return; } if(state.phase !== 'targets' && state.phase !== 'rating') return; saveDraft(); setStatus('Draft kept in this browser — remember to submit.', null); }
+function markUnsaved(){ state.editedAt = Date.now(); if(!isOwnMode()){ setStatus('Not submitted yet — click the Submit button when ready.', null); return; } if(state.phase !== 'targets' && state.phase !== 'rating') return; saveDraft(); setStatus('Draft kept in this browser — remember to submit.', null); }
 function saveDraft(){
   if(state.mode === 'view' || !isOwnMode()) return;
   if(!state.me || (state.phase !== 'targets' && state.phase !== 'rating')) return;
