@@ -2590,13 +2590,18 @@ function readQpaFromServer(rv){
     let qi = d && Number.isInteger(d.k) ? d.k : names.indexOf(String(k.name || '').trim().toLowerCase());
     if(qi < 0) qi = i;
     k.qi = qi;
-    if(d){ state.qpa.t[qi] = d.t || {}; state.qpa.a[qi] = d.a || {}; state.qpam.r[qi] = d.r || ''; if(d.h) state.qpa.h = d.h; }
+    if(d){ state.qpa.t[qi] = d.t || {}; state.qpa.a[qi] = d.a || {}; state.qpam.r[qi] = d.r || ''; if(d.h) state.qpa.h = d.h;
+      if(d.n){ state.qpa.np = state.qpa.np || []; state.qpa.np[qi] = d.n; }
+      if(d.e) Object.assign(state.qpa, { sq:d.e.sq || [], tr:d.e.tr || {}, f:d.e.f || {}, ln:d.e.ln || [], ec:d.e.ec || '' }); }
     if(!state.qpa.a[qi] || !state.qpa.a[qi].a) state.qpa.a[qi] = Object.assign({}, state.qpa.a[qi] || {}, { a:(state.qpa.a[qi] && state.qpa.a[qi].a) || g.achievement || '' });
   });
   const cn = cfg.comps.map(c => c.n.toLowerCase());
   state.attributes.forEach((a, i) => { const ci = cn.indexOf(String(a.name || '').trim().toLowerCase()); a.ci = ci >= 0 ? ci : i; });
   state.attributes.sort((x, y) => x.ci - y.ci);
-  const e = qpaJson(rv && rv.qpa_data); if(e) Object.assign(state.qpa, { sq:e.sq || [], tr:e.tr || {}, f:e.f || {}, ln:e.ln || [], ec:e.ec || '', np:e.np || [] });
+  /* Review QPA_Data wins where it has content; the copy on the task records fills anything it lacks */
+  const e = qpaJson(rv && rv.qpa_data), has = v => Array.isArray(v) ? v.some(x => x && (typeof x !== 'object' || Object.values(x).some(Boolean))) : v && typeof v === 'object' ? Object.keys(v).length > 0 : !!v;
+  if(e) ['sq','tr','f','ln','ec','np'].forEach(k => { if(has(e[k])) state.qpa[k] = e[k]; });
+  state.qpa.np = state.qpa.np || [];
   if(!state.qpa.f.fac && rv){ state.qpa.f = { fac:rv.facilitating || '', con:rv.constraining || '', out:rv.outstanding || '' }; }
   const m = qpaJson(rv && rv.qpa_manager_data); if(m) Object.assign(state.qpam, { cr:m.cr || [], fa:m.fa || {}, oq:m.oq || [], np:m.np || [], rec:m.rec || {} });
   if(m && Array.isArray(m.r)) m.r.forEach((x, i) => { if(x && !state.qpam.r[i]) state.qpam.r[i] = x; });
@@ -3022,6 +3027,10 @@ function qpaReviewHtml(){
 function qpaDesc(qi){
   const d = { v:1, tpl:(qpaCfg() || {}).key, k:qi, t:state.qpa.t[qi] || {}, a:state.qpa.a[qi] || {}, r:state.qpam.r[qi] || '' };
   if(qi === 0) d.h = state.qpa.h || {};
+  /* the next-quarter priorities and (on KRA 1) the other self-appraisal tables are also kept on the task record,
+     so they are never lost even if the Review QPA_Data field is missing or too short */
+  const np = (state.qpa.np || [])[qi]; if(np) d.n = np;
+  if(qi === 0) d.e = { sq:state.qpa.sq || [], tr:state.qpa.tr || {}, f:state.qpa.f || {}, ln:(state.qpa.ln || []).filter(r => r[0] || r[1]), ec:state.qpa.ec || '' };
   return '[QPA]' + JSON.stringify(d);
 }
 function qpaActualText(qi){
@@ -3136,8 +3145,11 @@ async function qpaPrefillPrev(token){
   try{
     const r = await call('qpa_prev', { quarter:pv.q, year:pv.y });
     if(token !== state.loadToken || state.phase !== 'targets' || !isQpa()) return;
-    const d = qpaJson(r.qpa_data); const np = d && Array.isArray(d.np) ? d.np : [];
-    if(!np.length) return;
+    const d = qpaJson(r.qpa_data); let np = d && Array.isArray(d.np) ? d.np : [];
+    if(!np.some(x => x && (x.t || x.d || (x.mt || []).some(Boolean)))){
+      np = []; (r.descs || []).forEach(t => { const g = qpaJson(String(t || '').replace(/^\[QPA\]/, '')); if(g && Number.isInteger(g.k) && g.n) np[g.k] = g.n; });
+    }
+    if(!np.some(x => x && (x.t || x.d || (x.mt || []).some(Boolean)))) return;
     const typed = (state.qpa.t || []).some(t => t && (String(t.t || '').trim() || (t.mt || []).some(x => String(x || '').trim())));
     if(typed) return;
     state.qpa.t = qpaCfg().kras.map((k, i) => { const x = np[i] || {}; return { t:x.t || '', mt:(x.mt || []).slice(), d:x.d || '' }; });
