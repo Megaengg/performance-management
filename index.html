@@ -415,6 +415,7 @@ const API = {
   URL: "https://mega-appraisal.kunaljoshi8793.workers.dev",
   TIMEOUT_MS: 90000
 };
+const PAGE_VERSION = '33', NEED_SERVER = 33;
 const KRA_SHARE = 80, ROLE_SHARE = 20;                       // total 100; no role attributes → targets 100
 const RATING_PCT = { 5:100, 4:80, 3:60, 2:40, 1:20 };        // linear: rating ÷ 5 × 100 (= rating/25 policy) — must match the Creator function
 const RATING_LABELS = { 5:'5 - Outstanding', 4:'4 - Very Good', 3:'3 - Good', 2:'2 - Fair', 1:'1 - Poor' };
@@ -873,6 +874,7 @@ async function callOnce(action, payload){
   if(json && json.code && json.code !== 3000) throw netErr(json.message || ('Server code ' + json.code));
   let r = (json && json.result !== undefined) ? json.result : json;
   if(typeof r === 'string'){ try{ r = JSON.parse(r); }catch(e){} }
+  if(r && r.version && state.serverVersion !== String(r.version)){ state.serverVersion = String(r.version); try{ showTemplateInfo(); }catch(e){} }
   if(!r || r.status !== 'success'){
     if(r && r.code === 'AUTH'){ expireSession(r.message); }
     throw new Error((r && r.message) ? r.message : 'Request failed.');
@@ -1451,6 +1453,33 @@ function placeRoleAttributesLast(){
   }
 }
 
+/* ======================= REOPEN (Super Admin) ======================= */
+function reopenHtml(){
+  const opts = [['self','Self rating — the employee rates again (manager and final ratings are cleared)']];
+  if(state.mgrDone || state.finalDone) opts.push(['manager','Manager rating — the manager rates again (final review is cleared)']);
+  if(state.finalDone) opts.push(['final','Final review only — the Super Admin reviews again']);
+  return `<div class="section" id="reopenBox" style="border-left:4px solid var(--red, #c0392b)">
+    <h3 style="margin-top:0">Reopen this appraisal</h3>
+    <p class="note" style="margin:0 0 8px">Use only to correct a mistake. The employee is emailed and the reason is kept in the activity log.</p>
+    <select id="reoStage" style="max-width:100%">${opts.map(o => `<option value="${o[0]}">${esc(o[1])}</option>`).join('')}</select>
+    <textarea id="reoReason" rows="2" style="width:100%;margin-top:8px" placeholder="Reason (required)"></textarea>
+    <div style="margin-top:8px"><button class="danger" onclick="doReopen()">Reopen</button></div></div>`;
+}
+async function doReopen(){
+  if(state.busy) return;
+  const stage = (document.getElementById('reoStage') || {}).value, reason = ((document.getElementById('reoReason') || {}).value || '').trim();
+  if(reason.length < 5){ setStatus('❌ Write the reason for reopening (at least 5 letters).', false); return; }
+  const what = stage === 'self' ? 'the self rating' : stage === 'manager' ? 'the manager rating' : 'the final review';
+  const ok = await confirmBox('Reopen ' + what + '?', `Employee: <b>${esc(state.target)}</b> · ${esc(state.quarter + ' ' + state.year)}<br><br>Reason: ${esc(reason)}<br><br>The ratings of this step${stage === 'final' ? '' : ' and the steps after it'} will be cleared.`, 'Yes, reopen');
+  if(!ok) return;
+  lock(true); busyOverlay('Reopening…');
+  let msg = '', good = false;
+  try{ await call('reopen', { target:state.target, quarter:state.quarter, year:state.year, stage, reason }); good = true; msg = '✅ Reopened. The employee has been emailed.'; }
+  catch(e){ msg = '❌ ' + e.message; }
+  busyOverlay(null); lock(false);
+  if(good) await loadPeriod();
+  setStatus(msg, good);
+}
 function renderPage(){
   applyWeights();
   renderBanner();
@@ -1462,6 +1491,7 @@ function renderPage(){
     body.innerHTML = `<div style="margin-bottom:12px;"><button class="small" onclick="backToQueue()">← Back to list</button></div>` +
       (state.phase === 'done' ? reviewHtml() : `<div class="section notice"><h3>Self rating not submitted yet</h3><p>This employee has not submitted the self rating for ${state.quarter} ${state.year}.</p></div>`);
     placeRoleAttributesLast();
+    if(state.mode === 'admin' && state.phase === 'done') body.insertAdjacentHTML('beforeend', reopenHtml());
     if(state.mode === 'admin'){
       const role = body.querySelector('[data-role-section="true"]');
       const pay = body.querySelector('#hodBox');
@@ -2067,7 +2097,10 @@ function showTemplateInfo(){
   const el = document.getElementById('whoTpl'); if(!el || !state.me) return;
   const t = state.me.template;
   if(t === undefined){ el.innerHTML = ' · <span style="color:var(--red)">Form: General — server did not send a template (update the Zoho function to Version 24, then sign out and in)</span>'; return; }
-  el.innerHTML = ' · Form: <b>' + esc(t) + '</b>' + (state.me.template_source ? ' <span style="color:var(--muted);font-size:11px">(' + esc(state.me.template_source) + ')</span>' : '');
+  const sv = state.serverVersion || '', old = sv && Number(sv) < NEED_SERVER;
+  el.innerHTML = ' · Form: <b>' + esc(t) + '</b>' + (state.me.template_source ? ' <span style="color:var(--muted);font-size:11px">(' + esc(state.me.template_source) + ')</span>' : '')
+    + (state.me.template_known === false ? ' <span style="color:var(--red)">— this Templates value is not one of the forms, so the General form is used. Ask HR to correct it in All Employees.</span>' : '')
+    + ' <span style="color:' + (old ? 'var(--red)' : 'var(--muted)') + ';font-size:11px">· page v' + PAGE_VERSION + (sv ? ' / server v' + esc(sv) : '') + (old ? ' — update the Zoho function to Version ' + NEED_SERVER : '') + '</span>';
 }
 
 /* ======================= MANAGER TEMPLATE — Personal Leadership Development Plan =======================
