@@ -2606,12 +2606,43 @@ function qpaCfg(){ const p = isOwnMode() ? state.me : state.subject; return qpaC
 function qpaBlank(){ return { h:{}, t:[], a:[], sq:[], tr:{}, f:{}, ln:[], ec:'', np:[] }; }
 function qpaMBlank(){ return { r:[], cr:[], fa:{}, oq:[], np:[], rec:{} }; }
 function initQpa(){
-  const cfg = qpaCfg(); if(!cfg) return;
-  state.kras = cfg.kras.map((k, i) => ({ id:nid('k'), recId:'', qi:i, name:k.n, description:'', weightage:k.w,
-    goals:[{ id:nid('g'), recId:'', name:k.n, html:'', raw:'', achievement:'', weightage:k.w, selfRating:'', apprRating:'' }] }));
+  const cfg = qpaCfg();
+  if(!cfg) return;
+
+  state.kras = cfg.kras.map((k, i) => ({
+    id: nid('k'),
+    recId: '',
+    qi: i,
+    name: k.n,
+    description: '',
+    weightage: k.w,
+    goals: [{
+      id: nid('g'),
+      recId: '',
+      name: k.n,
+      html: '',
+      raw: '',
+      achievement: '',
+      weightage: k.w,
+      selfRating: '',
+      apprRating: ''
+    }]
+  }));
+
   const w = splitEven(ROLE_SHARE, cfg.comps.length);
-  state.attributes = cfg.comps.map((c, i) => ({ id:nid('a'), recId:'', ci:i, name:c.n, weightage:w[i], rating:'', apprRating:'' }));
-  state.qpa = qpaBlank(); state.qpam = qpaMBlank();
+
+  state.attributes = cfg.comps.map((c, i) => ({
+    id: nid('a'),
+    recId: '',
+    ci: i,
+    name: c.n,
+    weightage: w[i],
+    rating: '',
+    apprRating: ''
+  }));
+
+  state.qpa = qpaBlank();
+  state.qpam = qpaMBlank();
 }
 function qpaJson(txt){ try{ const s = String(txt || '').trim(); return s ? JSON.parse(s) : null; }catch(e){ return null; } }
 function readQpaFromServer(rv){
