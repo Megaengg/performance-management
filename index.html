@@ -1,612 +1,1130 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Performance Appraisal — Mega Engineering</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+Devanagari:wght@400;700&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-<style>
-  :root{
-    --bg:#F4F6F8; --panel:#FFFFFF; --line:#D7DEE5;
-    --navy:#1E4E8C; --amber:#B7791F; --red:#C0392B; --green:#1E8E5A;
-    --text:#1F2937; --muted:#6B7A8F;
-  }
-  *{box-sizing:border-box;}
-  html,body{margin:0;background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;}
-  body{padding:24px 28px 100px; min-height:100vh; background:linear-gradient(180deg,#E9EFF6 0,#F4F6F8 260px);}
-  .wrap{max-width:1150px; margin:0 auto;}
-  h1,h2,h3,h4{font-family:'Space Grotesk',sans-serif; margin:0;}
-  .mono{font-family:'IBM Plex Mono',monospace;}
-  .hidden{display:none !important;}
-  input,textarea,select{
-    background:#F9FAFB; border:1px solid var(--line); color:var(--text);
-    font-family:'Inter',sans-serif; font-size:13px; padding:8px 10px; width:100%; outline:none; border-radius:5px;
-  }
-  input:focus,textarea:focus,select:focus{border-color:var(--navy); box-shadow:0 0 0 3px rgba(30,78,140,.12);}
-  button{
-    font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:.04em; text-transform:uppercase;
-    background:transparent; border:1px solid var(--navy); color:var(--navy); padding:8px 14px; cursor:pointer; border-radius:5px;
-  }
-  button:hover{background:var(--navy); color:#FFFFFF;}
-  button.solid{background:var(--navy); color:#FFFFFF;}
-  button.small{padding:5px 10px; font-size:10px;}
-  .login-wrap{max-width:440px; margin:50px auto 0;}
-  .login-card{background:var(--panel); border:1px solid var(--line); border-top:4px solid var(--navy); padding:28px; border-radius:10px;}
-  .logo-row{display:flex; align-items:center; gap:12px; margin-bottom:18px;}
-  .logo-row img{height:34px;}
-  .who-bar{display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; background:#EAF1FA; border:1px solid var(--navy); padding:10px 14px; margin-bottom:16px; font-size:13px; border-radius:8px;}
-  .titleblock{border:1px solid var(--line); background:var(--panel); padding:20px 24px; margin-bottom:20px; border-radius:8px; border-top:3px solid var(--navy);}
-  .tb-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:16px;}
-  .readonly-box{background:#EEF1F4; padding:8px 10px; font-size:13px; border:1px solid var(--line); min-height:35px; border-radius:5px;}
-  .section{border:1px solid var(--line); background:var(--panel); padding:22px; margin-bottom:20px; border-radius:8px;}
-  .section-head{display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; flex-wrap:wrap; gap:10px; border-bottom:1px solid var(--line); padding-bottom:12px;}
-  .section-head h2{font-size:17px; color:var(--navy);}
-  .weight-badge{font-family:'IBM Plex Mono',monospace; font-size:11px; padding:3px 9px; border:1px solid var(--green); color:var(--green); background:#EAF7F0; border-radius:4px;}
-  .note{font-size:11px; color:var(--muted); margin:-6px 0 14px;}
-  .choice-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:18px; margin-bottom:20px;}
-  .choice-card{background:var(--panel); border:1px solid var(--line); border-top:4px solid var(--navy); padding:26px; cursor:pointer; border-radius:10px;}
-  .q-table{width:100%; border-collapse:collapse; font-size:13px;}
-  .q-table th{text-align:left; font-size:10px; text-transform:uppercase; letter-spacing:.06em; color:#fff; background:var(--navy); padding:9px 8px;}
-  .q-table td{padding:9px 8px; border-bottom:1px solid var(--line); vertical-align:top;}
-  .footer-bar{position:fixed; bottom:0; left:0; right:0; background:var(--panel); border-top:1px solid var(--line); padding:14px 28px; display:flex; justify-content:space-between; align-items:center; z-index:10;}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Performance Appraisal Management — Marketing Manager Template</title>
+  <!-- html2pdf enables client-side PDF export of the appraisal review card -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
+  <style>
+    /* =========================================================================
+       1. DESIGN TOKENS & BASE STYLES
+       ========================================================================= */
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --accent: #7c3aed;
+      --success: #059669;
+      --warning: #d97706;
+      --danger: #dc2626;
+      --radius: 10px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    /* Layout & Visibility Helpers */
+    .hidden { display: none !important; }
+    .container { max-width: 1140px; margin: 0 auto; padding: 24px 16px 56px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .between { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+
+    /* Form Controls & Buttons */
+    button, .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+    }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-outline { background: #fff; border-color: var(--border); color: var(--text); }
+    .btn-outline:hover:not(:disabled) { background: var(--surface-alt); }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-sm { padding: 6px 10px; font-size: 13px; }
+
+    label { display: block; font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 5px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 14px;
+      font-family: inherit;
+      background: #fff;
+      color: var(--text);
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+    textarea { min-height: 74px; resize: vertical; }
+
+    /* Top Navigation Bar */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .header-inner {
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; }
+    .brand-dot {
+      width: 28px; height: 28px; border-radius: 8px;
+      background: var(--primary); color: #fff;
+      display: grid; place-items: center; font-size: 13px;
+    }
+
+    /* Status & Template Badges */
+    .badge {
+      display: inline-flex; align-items: center;
+      padding: 3px 9px; border-radius: 999px;
+      font-size: 12px; font-weight: 600;
+    }
+    .b-gray { background: #e2e8f0; color: #334155; }
+    .b-blue { background: #dbeafe; color: #1d4ed8; }
+    .b-purple { background: #ede9fe; color: #6d28d9; }
+    .b-amber { background: #fef3c7; color: #b45309; }
+    .b-green { background: #d1fae5; color: #047857; }
+    .b-red { background: #fee2e2; color: #b91c1c; }
+
+    /* Authentication Screen */
+    .auth-wrap {
+      min-height: calc(100vh - 60px);
+      display: grid;
+      place-items: center;
+      padding: 24px 16px;
+    }
+    .auth-card { width: 100%; max-width: 440px; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .demo-pills { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+
+    /* Tabs & KPI Cards */
+    .tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--border); margin-bottom: 16px; flex-wrap: wrap; }
+    .tab {
+      background: transparent; border: none; border-bottom: 2px solid transparent;
+      border-radius: 0; padding: 10px 14px; color: var(--muted); font-weight: 600;
+    }
+    .tab.active { color: var(--primary); border-bottom-color: var(--primary); }
+
+    .stat-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 14px 16px;
+    }
+    .stat-label { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; }
+    .stat-val { font-size: 24px; font-weight: 700; margin-top: 4px; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { font-size: 12px; text-transform: uppercase; color: var(--muted); background: var(--surface-alt); }
+    tr:last-child td { border-bottom: none; }
+
+    /* Appraisal Form Blocks */
+    .item-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      margin-bottom: 12px;
+      background: var(--surface-alt);
+    }
+    .kpi-hint {
+      margin-top: 6px;
+      font-size: 12px;
+      color: #475569;
+      background: #eef2ff;
+      border-left: 3px solid var(--primary);
+      padding: 6px 10px;
+      border-radius: 4px;
+    }
+    .score-banner {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    /* Toast Notification */
+    #toast {
+      position: fixed; right: 18px; bottom: 18px;
+      background: #0f172a; color: #fff; padding: 10px 16px;
+      border-radius: 8px; font-size: 14px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+      z-index: 100; opacity: 0; pointer-events: none; transition: opacity 0.2s;
+    }
+    #toast.show { opacity: 1; }
+
+    @media print {
+      header, .no-print { display: none !important; }
+      .card { box-shadow: none; border: 1px solid #ccc; }
+    }
+  </style>
 </head>
 <body>
-<div class="login-wrap" id="loginView">
-  <div class="login-card">
-    <div class="logo-row"><div><b>Performance Appraisal</b><div style="font-size:11px;color:var(--muted)">Mega Engineering</div></div></div>
-    <div id="stepEmail">
-      <h2>Sign in</h2>
-      <p style="font-size:13px;color:var(--muted)">Enter your official email address to receive a 6-digit code.</p>
-      <label>Email address</label>
-      <input id="loginEmail" type="email" autocomplete="email" placeholder="name@megaepc.com">
-      <button class="solid" style="width:100%;margin-top:14px;padding:12px" id="sendBtn" onclick="sendCode()">Send code</button>
-    </div>
-    <div id="stepCode" class="hidden">
-      <h2>Enter the code</h2>
-      <p style="font-size:13px;color:var(--muted)">Code sent to <b id="codeMail"></b>.</p>
-      <label>6-digit code</label>
-      <input id="loginCode" inputmode="numeric" maxlength="6" placeholder="••••••">
-      <button class="solid" style="width:100%;margin-top:14px;padding:12px" id="verifyBtn" onclick="verifyCode()">Sign in</button>
-      <button class="small" style="margin-top:10px" onclick="backToEmail()">Use a different email</button>
-    </div>
-    <div id="loginMsg" style="font-size:12px;margin-top:12px"></div>
-  </div>
-</div>
 
-<div class="wrap hidden" id="appView">
-  <div class="who-bar">
-    <div>Signed in as <b id="whoName">—</b> · <span id="whoEmail" class="mono"></span><span id="whoTpl"></span></div>
-    <div style="display:flex;gap:8px;">
-      <button class="small hidden" id="menuBtn" onclick="showMenu()">← Menu</button>
-      <button class="small" onclick="logout()">Sign out</button>
+  <!-- =======================================================================
+       HEADER BAR
+       ======================================================================= -->
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-dot">PA</div>
+        <span>Performance Appraisal Management</span>
+        <span id="modeBadge" class="badge b-amber hidden">Demo Mode</span>
+      </div>
+      <div id="userBar" class="row hidden">
+        <span id="userLabel" class="muted"></span>
+        <span id="roleBadge" class="badge b-blue"></span>
+        <button class="btn btn-outline btn-sm" onclick="logout()">Sign out</button>
+      </div>
     </div>
-  </div>
+  </header>
 
-  <div class="titleblock">
-    <div class="tb-grid">
-      <div><label>Employee</label><div class="readonly-box" id="pName">—</div></div>
-      <div><label>Employee ID</label><div class="readonly-box" id="pId">—</div></div>
+  <!-- =======================================================================
+       AUTH VIEW (EMAIL + 6-DIGIT CODE)
+       ======================================================================= -->
+  <main id="authView" class="auth-wrap">
+    <div class="card auth-card">
+      <h1 style="margin:0 0 6px; font-size:22px;">Sign in</h1>
+      <p class="muted" style="margin-top:0;">Enter your work email to receive a 6-digit verification code.</p>
+
+      <div id="stepEmail">
+        <label for="emailInput">Work Email</label>
+        <input id="emailInput" type="email" placeholder="you@company.com" autocomplete="email" />
+        <button id="sendCodeBtn" class="btn btn-primary" style="width:100%; margin-top:12px;" onclick="requestCode()">
+          Send 6-digit code
+        </button>
+
+        <!-- Quick-login buttons for testing without a backend -->
+        <div id="demoQuickLogin" style="margin-top:16px; padding-top:14px; border-top:1px solid var(--border);">
+          <div class="muted"><strong>Demo accounts</strong> (code: <code>123456</code>):</div>
+          <div class="demo-pills">
+            <button class="btn btn-outline btn-sm" onclick="fillDemo('kavita.mkt@company.com')">Marketing Manager</button>
+            <button class="btn btn-outline btn-sm" onclick="fillDemo('ananya.eng@company.com')">Generic Dept Employee</button>
+            <button class="btn btn-outline btn-sm" onclick="fillDemo('rohan.mgr@company.com')">Manager</button>
+            <button class="btn btn-outline btn-sm" onclick="fillDemo('meera.hr@company.com')">HR / Admin</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="stepCode" class="hidden">
+        <p class="muted" id="codeSentMsg"></p>
+        <label for="codeInput">6-Digit Code</label>
+        <input id="codeInput" type="text" inputmode="numeric" maxlength="6" placeholder="123456" />
+        <div class="row" style="margin-top:12px;">
+          <button id="verifyCodeBtn" class="btn btn-primary" style="flex:1;" onclick="verifyCode()">Verify &amp; Sign in</button>
+          <button class="btn btn-outline" onclick="backToEmail()">Back</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- =======================================================================
+       MAIN APP VIEW
+       ======================================================================= -->
+  <main id="appView" class="container hidden">
+    <div class="between" style="margin-bottom:12px;">
       <div>
-        <label>Department &amp; Form Template</label>
-        <select id="deptSelect" onchange="onDeptFormChange(this.value)">
-          <option value="">Auto (from Employee Record)</option>
-          <option value="Marketing Manager">Sales &amp; Marketing — Marketing Manager</option>
-          <option value="Head of Marketing">Marketing / BD — Head of Marketing</option>
-          <option value="Project Manager">Projects — Project Manager</option>
-          <option value="Site Engineer">Site Execution — Site Engineer</option>
-          <option value="Procurement Manager">Purchase — Procurement Manager</option>
-          <option value="Head of Purchase">Purchase — Head of Purchase</option>
-          <option value="Finance & Accounts">Finance &amp; Accounts</option>
-          <option value="Engineering & Design">Engineering &amp; Design</option>
-          <option value="HR & Admin">Human Resources &amp; Admin</option>
-          <option value="Quality & HSE">Quality, Safety &amp; HSE</option>
-          <option value="Operations & Production">Operations &amp; Production</option>
-        </select>
+        <h2 id="pageTitle" style="margin:0;">Performance Appraisal Management</h2>
+        <div id="pageSub" class="muted">Department-aware appraisal templates synced with Zoho Creator</div>
       </div>
-    </div>
-    <div class="tb-grid" style="margin-top:16px;">
-      <div><label>Reporting Manager</label><div class="readonly-box" id="pMgr">—</div></div>
-      <div><label>HR</label><div class="readonly-box" id="pHr">—</div></div>
-      <div><label>Quarter &amp; Year</label><div class="readonly-box" id="pPeriod">—</div></div>
-    </div>
-  </div>
-
-  <div class="choice-grid hidden" id="choiceView">
-    <div class="choice-card" onclick="openForm('targets')">
-      <h3 id="newTitle">New Appraisal / Targets</h3>
-      <p id="newText">Open the department appraisal form to enter quarterly targets and KPIs.</p>
-    </div>
-    <div class="choice-card" onclick="openForm('rating')">
-      <h3>Self Rating</h3>
-      <p>Enter actual achievements, self ratings (1–5), and competency ratings for the active department form.</p>
-    </div>
-  </div>
-
-  <div id="pageBody"></div>
-</div>
-
-<div class="footer-bar hidden" id="footerBar">
-  <span id="statusText" style="font-size:12px;font-family:'IBM Plex Mono',monospace">Ready.</span>
-  <button class="solid" id="mainBtn" onclick="submitQpa()">Submit</button>
-</div>
-
-<script>
-"use strict";
-
-const API_URL = "https://mega-appraisal.kunaljoshi8793.workers.dev";
-const state = {
-  auth: null,
-  me: null,
-  pending: null,
-  quarter: "Q3",
-  year: String(new Date().getFullYear()),
-  phase: "targets",
-  selectedTemplateOverride: "",
-  qpa: { head: {}, self: {}, kras: [], comps: [], factors: {}, mgr: {}, recos: {} }
-};
-
-/* Department-to-Template mapping when Templates is not explicitly set */
-const DEPT_TO_TEMPLATE = {
-  "sales & marketing": "marketing manager",
-  "sales and marketing": "marketing manager",
-  "marketing": "marketing manager",
-  "business development": "head of marketing",
-  "projects": "project manager",
-  "site execution": "site engineer",
-  "purchase": "procurement manager",
-  "procurement": "procurement manager",
-  "finance": "finance & accounts",
-  "finance & accounts": "finance & accounts",
-  "accounts": "finance & accounts",
-  "engineering": "engineering & design",
-  "engineering & design": "engineering & design",
-  "design": "engineering & design",
-  "hr": "hr & admin",
-  "human resources": "hr & admin",
-  "hr & admin": "hr & admin",
-  "admin": "hr & admin",
-  "quality": "quality & hse",
-  "hse": "quality & hse",
-  "quality & hse": "quality & hse",
-  "ehs": "quality & hse",
-  "operations": "operations & production",
-  "production": "operations & production",
-  "operations & production": "operations & production"
-};
-
-/* QPA Templates (KRA = 80 pts, Competency = 20 pts, Total = 100 pts) */
-const QPA_TEMPLATES = {
-  "marketing manager": {
-    name: "Marketing Manager",
-    title: "QUARTERLY / ANNUAL PERFORMANCE APPRAISAL — MARKETING MANAGER (EPC ETHANOL PLANT PROJECTS)",
-    dept: "Sales & Marketing",
-    kras: [
-      { n: "Order booking and commercial quality", w: 20, s: "Firm EPC order value against target; order count; estimated margin / contribution; payment terms, scope clarity and commercial risk." },
-      { n: "Lead generation and qualification", w: 8, s: "Relevant new enquiries; completeness of qualification; fit with company capability, capacity, geography, customer credibility and project viability." },
-      { n: "Opportunity pipeline and conversion", w: 18, s: "Qualified pipeline value (gross & probability-weighted), stage progression, RFQ conversion, proposal-to-order conversion, and closure of stalled leads." },
-      { n: "Proposal / bid management", w: 10, s: "Timely coordination with Proposal, Engineering and Costing; quality of inputs; submission timeliness; technical-commercial completeness and clarifications." },
-      { n: "Customer, consultant and account development", w: 10, s: "Meaningful engagement with plant promoters, sugar mills / distilleries, consultants and decision-makers; site/office/plant visits; repeat business and referrals." },
-      { n: "Market intelligence and competitive positioning", w: 8, s: "Actionable intelligence on ethanol demand, capacity expansion, competitor EPC scope/pricing, and strategic recommendations to management." },
-      { n: "CRM, forecasting, reporting and handover", w: 6, s: "CRM accuracy, timely visit reports, realistic forecasts, and structured handover of order scope, exclusions, interfaces and commitments to Projects." }
-    ],
-    comps: [
-      "EPC business and commercial acumen",
-      "Customer orientation and relationship building",
-      "Communication, influencing and negotiation",
-      "Ownership, integrity and professional conduct",
-      "Analytical ability and decision-making",
-      "Collaboration, leadership and learning agility"
-    ]
-  },
-  "finance & accounts": {
-    name: "Finance & Accounts",
-    title: "QUARTERLY PERFORMANCE APPRAISAL — FINANCE & ACCOUNTS",
-    dept: "Finance & Accounts",
-    kras: [
-      { n: "Financial reporting, closing & MIS accuracy", w: 20, s: "Timely monthly/quarterly books closure, accurate financial statements, variance analysis, and reliable management reporting." },
-      { n: "Working capital, cash flow & receivables control", w: 18, s: "Cash flow forecasting, advance/milestone billing follow-up, receivables ageing control, and payment schedule discipline." },
-      { n: "Taxation, statutory & audit compliance", w: 16, s: "On-time GST, TDS, income tax, and statutory filings; zero penalties; smooth internal/statutory audit closure." },
-      { n: "Project costing, margin tracking & budgetary control", w: 14, s: "Accurate project/contract cost tracking, budget vs. actual variance alerts, and commercial risk checks." },
-      { n: "Vendor payments, banking & internal controls", w: 12, s: "Accurate vendor invoice verification, LC/BG/bank facility management, and adherence to approval & segregation-of-duties controls." }
-    ],
-    comps: [
-      "Financial & commercial acumen",
-      "Attention to detail & analytical accuracy",
-      "Regulatory integrity & compliance discipline",
-      "Stakeholder communication & business partnering",
-      "Problem-solving & risk mitigation",
-      "Process automation & continuous improvement"
-    ]
-  },
-  "engineering & design": {
-    name: "Engineering & Design",
-    title: "QUARTERLY PERFORMANCE APPRAISAL — ENGINEERING & DESIGN",
-    dept: "Engineering & Design",
-    kras: [
-      { n: "Deliverable timeliness & engineering schedule adherence", w: 22, s: "On-time release of P&IDs, GA/layout drawings, BOMs, datasheets, and calculations against project/proposal schedules." },
-      { n: "Technical accuracy, design quality & code compliance", w: 20, s: "Compliance with applicable engineering standards, process/mechanical/electrical safety margins, and minimal rework/NCRs." },
-      { n: "Proposal, vendor offer evaluation & technical support", w: 14, s: "Timely technical inputs for bids, vendor offer technical bid evaluations (TBE), and drawing approvals." },
-      { n: "Site & cross-functional coordination", w: 14, s: "Prompt resolution of site queries (TQ/RFI), alignment with Procurement, Projects, and client consultants." },
-      { n: "Standardisation, value engineering & documentation", w: 10, s: "Design standardisation, cost-effective engineering alternatives, and clean revision/document control." }
-    ],
-    comps: [
-      "Technical & domain mastery",
-      "Analytical & design problem-solving",
-      "Quality mindset & accountability",
-      "Cross-functional & client coordination",
-      "Time management & schedule ownership",
-      "Adaptability & learning agility"
-    ]
-  },
-  "hr & admin": {
-    name: "HR & Admin",
-    title: "QUARTERLY PERFORMANCE APPRAISAL — HUMAN RESOURCES & ADMIN",
-    dept: "HR & Admin",
-    kras: [
-      { n: "Talent acquisition, onboarding & workforce planning", w: 20, s: "Timely closure of critical requisitions, quality of hiring, structured onboarding, and manpower planning." },
-      { n: "Employee engagement, retention & performance systems", w: 18, s: "Appraisal cycle execution, employee query resolution, retention initiatives, and positive workplace culture." },
-      { n: "Payroll, statutory compliance & HR records", w: 18, s: "Error-free payroll processing, PF/ESIC/labour law compliance, attendance/leave governance, and accurate employee records." },
-      { n: "Administration, office/site facilities & travel/logistics", w: 14, s: "Smooth office/guest/site facility operations, vendor management, and cost-effective administration." },
-      { n: "Training, policy rollout & HR MIS", w: 10, s: "Skill/training coordination, clear policy communication, and timely HR/admin dashboards." }
-    ],
-    comps: [
-      "People orientation & fairness",
-      "Confidentiality, ethics & integrity",
-      "Communication & conflict resolution",
-      "Operational discipline & compliance",
-      "Problem-solving & responsiveness",
-      "Initiative & organizational alignment"
-    ]
-  },
-  "quality & hse": {
-    name: "Quality & HSE",
-    title: "QUARTERLY PERFORMANCE APPRAISAL — QUALITY, SAFETY & HSE",
-    dept: "Quality & HSE",
-    kras: [
-      { n: "HSE compliance, permit-to-work & incident prevention", w: 24, s: "Zero-harm culture, permit-to-work adherence, toolbox talks, hazard identification, and incident/near-miss closure." },
-      { n: "Quality assurance, ITPs & inspection governance", w: 20, s: "Implementation of Quality Plans, Inspection & Test Plans (ITPs), vendor/site inspections, and test record verification." },
-      { n: "NCR closure, CAPA & rework reduction", w: 16, s: "Root-cause analysis, timely closure of non-conformance reports (NCRs), and measurable reduction in rework/rejections." },
-      { n: "Audits, statutory safety/quality documentation", w: 12, s: "Readiness and closure for internal, client, and statutory audits; calibration and quality/safety documentation." },
-      { n: "Safety & quality training and awareness", w: 8, s: "Conducting safety inductions, drills, and quality awareness sessions across office, shop, and site teams." }
-    ],
-    comps: [
-      "Safety & quality leadership",
-      "Assertiveness & non-negotiable standards",
-      "Root-cause analytical ability",
-      "Field coordination & influence",
-      "Documentation & audit rigor",
-      "Proactive risk prevention"
-    ]
-  },
-  "operations & production": {
-    name: "Operations & Production",
-    title: "QUARTERLY PERFORMANCE APPRAISAL — OPERATIONS & PRODUCTION",
-    dept: "Operations & Production",
-    kras: [
-      { n: "Production / operational output & schedule adherence", w: 24, s: "Achievement of planned output/throughput milestones, batch/shift schedules, and delivery commitments." },
-      { n: "Cost efficiency, yield & resource utilisation", w: 20, s: "Control of operating/conversion costs, material yield/wastage reduction, and optimal machine/manpower utilisation." },
-      { n: "Equipment uptime, maintenance & reliability", w: 16, s: "Preventive/breakdown maintenance discipline, equipment availability, and minimisation of unplanned downtime." },
-      { n: "Safety, housekeeping & statutory plant compliance", w: 14, s: "5S/housekeeping, safe operating procedures (SOPs), and statutory/environmental compliance." },
-      { n: "Shift reporting, handover & team supervision", w: 10, s: "Accurate shift logs/MIS, smooth shift handovers, and skill development of operators/supervisors." }
-    ],
-    comps: [
-      "Operational ownership & execution",
-      "Cost & productivity consciousness",
-      "Safety & SOP discipline",
-      "Team supervision & shift leadership",
-      "Troubleshooting & quick decision-making",
-      "Continuous improvement mindset"
-    ]
-  }
-};
-
-function resolveTemplateKey(emp) {
-  if (state.selectedTemplateOverride) {
-    const ov = state.selectedTemplateOverride.toLowerCase().trim();
-    if (QPA_TEMPLATES[ov]) return ov;
-    if (DEPT_TO_TEMPLATE[ov] && QPA_TEMPLATES[DEPT_TO_TEMPLATE[ov]]) return DEPT_TO_TEMPLATE[ov];
-  }
-  const tpl = String((emp && emp.template) || "").toLowerCase().trim();
-  if (QPA_TEMPLATES[tpl]) return tpl;
-  const dept = String((emp && emp.department) || "").toLowerCase().trim();
-  if (DEPT_TO_TEMPLATE[dept] && QPA_TEMPLATES[DEPT_TO_TEMPLATE[dept]]) return DEPT_TO_TEMPLATE[dept];
-  return "marketing manager";
-}
-
-function getActiveTemplate() {
-  const key = resolveTemplateKey(state.me);
-  return { key, ...QPA_TEMPLATES[key] };
-}
-
-function initQpaState() {
-  const tpl = getActiveTemplate();
-  state.qpa = {
-    templateKey: tpl.key,
-    kras: tpl.kras.map((k, idx) => ({
-      id: idx + 1,
-      name: k.n,
-      weight: k.w,
-      scope: k.s,
-      target: "",
-      actual: "",
-      selfRating: "",
-      apprRating: "",
-      remarks: ""
-    })),
-    comps: tpl.comps.map((c, idx) => ({
-      id: idx + 1,
-      name: c,
-      selfRating: "",
-      apprRating: "",
-      remarks: ""
-    })),
-    selfSummary: "",
-    learnings: "",
-    trainingNeed: ""
-  };
-}
-
-function esc(s) {
-  return String(s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-}
-
-async function apiCall(payload) {
-  const res = await fetch(API_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: "req=" + encodeURIComponent(JSON.stringify(payload))
-  });
-  const json = await res.json();
-  let r = json && json.result !== undefined ? json.result : json;
-  if (typeof r === "string") { try { r = JSON.parse(r); } catch (e) {} }
-  if (!r || r.status !== "success") throw new Error((r && r.message) || "Request failed.");
-  return r;
-}
-
-async function sendCode() {
-  const email = (document.getElementById("loginEmail").value || "").trim().toLowerCase();
-  if (!email) return;
-  const r = await apiCall({ action: "send_code", email });
-  state.pending = { email, challenge: r.challenge, exp: String(r.exp) };
-  document.getElementById("codeMail").textContent = email;
-  document.getElementById("stepEmail").classList.add("hidden");
-  document.getElementById("stepCode").classList.remove("hidden");
-  document.getElementById("loginMsg").textContent = "Code sent.";
-}
-
-async function verifyCode() {
-  const code = (document.getElementById("loginCode").value || "").trim();
-  const r = await apiCall({
-    action: "verify_code",
-    email: state.pending.email,
-    code,
-    challenge: state.pending.challenge,
-    exp: state.pending.exp
-  });
-  state.auth = { email: state.pending.email, session: r.session, sexp: String(r.sexp) };
-  state.me = r.employee;
-  document.getElementById("loginView").classList.add("hidden");
-  document.getElementById("appView").classList.remove("hidden");
-  document.getElementById("footerBar").classList.remove("hidden");
-  syncEmployeeHeader();
-  initQpaState();
-  showMenu();
-}
-
-function backToEmail() {
-  document.getElementById("stepCode").classList.add("hidden");
-  document.getElementById("stepEmail").classList.remove("hidden");
-}
-
-function logout() { location.reload(); }
-
-function syncEmployeeHeader() {
-  const tpl = getActiveTemplate();
-  document.getElementById("whoName").textContent = state.me.name || "—";
-  document.getElementById("whoEmail").textContent = state.me.email || "—";
-  document.getElementById("whoTpl").textContent = ` · Active Form: ${tpl.name}`;
-  document.getElementById("pName").textContent = state.me.name || "—";
-  document.getElementById("pId").textContent = state.me.employee_id || "—";
-  document.getElementById("pMgr").textContent = state.me.manager || "—";
-  document.getElementById("pHr").textContent = state.me.hr || "—";
-  document.getElementById("pPeriod").textContent = `${state.quarter} ${state.year}`;
-
-  const sel = document.getElementById("deptSelect");
-  if (!state.selectedTemplateOverride) {
-    const matchedOption = Array.from(sel.options).find(o => o.value.toLowerCase() === tpl.name.toLowerCase());
-    sel.value = matchedOption ? matchedOption.value : "";
-  }
-}
-
-function onDeptFormChange(val) {
-  state.selectedTemplateOverride = val;
-  initQpaState();
-  syncEmployeeHeader();
-  if (document.getElementById("pageBody").innerHTML.trim() !== "") {
-    renderQpaForm();
-  }
-}
-
-function showMenu() {
-  document.getElementById("choiceView").classList.remove("hidden");
-  document.getElementById("menuBtn").classList.add("hidden");
-  document.getElementById("pageBody").innerHTML = "";
-}
-
-function openForm(phase) {
-  state.phase = phase;
-  document.getElementById("choiceView").classList.add("hidden");
-  document.getElementById("menuBtn").classList.remove("hidden");
-  renderQpaForm();
-}
-
-function calcScores() {
-  let kraScore = 0;
-  for (const k of state.qpa.kras) {
-    const r = parseFloat(k.selfRating);
-    if (!isNaN(r) && r >= 1 && r <= 5) {
-      kraScore += (r / 5) * k.weight;
-    }
-  }
-  let compSum = 0, compCnt = 0;
-  for (const c of state.qpa.comps) {
-    const r = parseFloat(c.selfRating);
-    if (!isNaN(r) && r >= 1 && r <= 5) {
-      compSum += r;
-      compCnt++;
-    }
-  }
-  const compAvg = compCnt === 6 ? compSum / 6 : 0;
-  const compScore = compCnt === 6 ? (compAvg / 5) * 20 : 0;
-  const total = kraScore + compScore;
-  return {
-    kraScore: Math.round(kraScore * 100) / 100,
-    compScore: Math.round(compScore * 100) / 100,
-    total: Math.round(total * 100) / 100
-  };
-}
-
-function renderQpaForm() {
-  const tpl = getActiveTemplate();
-  const sc = calcScores();
-  const isTargetPhase = state.phase === "targets";
-
-  const kraRows = state.qpa.kras.map((k, idx) => {
-    const rNum = parseFloat(k.selfRating);
-    const wScore = !isNaN(rNum) ? Math.round(((rNum / 5) * k.weight) * 100) / 100 : "";
-    return `
-      <tr>
-        <td>
-          <b>${idx + 1}. ${esc(k.name)}</b>
-          <div class="note" style="margin:4px 0 0">${esc(k.scope)}</div>
-        </td>
-        <td><b>${k.weight}</b></td>
-        <td>
-          <textarea rows="2" onchange="state.qpa.kras[${idx}].target=this.value">${esc(k.target)}</textarea>
-        </td>
-        <td>
-          <textarea rows="2" ${isTargetPhase ? "disabled" : ""} onchange="state.qpa.kras[${idx}].actual=this.value">${esc(k.actual)}</textarea>
-        </td>
-        <td>
-          <select ${isTargetPhase ? "disabled" : ""} onchange="state.qpa.kras[${idx}].selfRating=this.value;renderQpaForm()">
-            <option value="">—</option>
-            ${[5,4,3,2,1].map(v => `<option value="${v}" ${String(k.selfRating)===String(v)?"selected":""}>${v}</option>`).join("")}
-          </select>
-        </td>
-        <td><b>${wScore !== "" ? wScore : "—"}</b></td>
-      </tr>
-    `;
-  }).join("");
-
-  const compRows = state.qpa.comps.map((c, idx) => `
-    <tr>
-      <td><b>${idx + 1}. ${esc(c.name)}</b></td>
-      <td>
-        <select ${isTargetPhase ? "disabled" : ""} onchange="state.qpa.comps[${idx}].selfRating=this.value;renderQpaForm()">
-          <option value="">—</option>
-          ${[5,4,3,2,1].map(v => `<option value="${v}" ${String(c.selfRating)===String(v)?"selected":""}>${v}</option>`).join("")}
-        </select>
-      </td>
-      <td>
-        <input ${isTargetPhase ? "disabled" : ""} value="${esc(c.remarks)}" onchange="state.qpa.comps[${idx}].remarks=this.value">
-      </td>
-    </tr>
-  `).join("");
-
-  document.getElementById("pageBody").innerHTML = `
-    <div class="section">
-      <div class="section-head">
-        <h2>${esc(tpl.title)}</h2>
-        <span class="weight-badge">KRA 80 + Competency 20 = 100</span>
-      </div>
-      <div class="note">
-        <b>Live Score:</b> KRA = <b>${sc.kraScore} / 80</b> · Competency = <b>${sc.compScore} / 20</b> · Total = <b>${sc.total} / 100</b>
-      </div>
-      <div style="overflow-x:auto">
-        <table class="q-table">
-          <thead>
-            <tr>
-              <th style="width:28%">KRA &amp; Scope</th>
-              <th style="width:7%">Wt</th>
-              <th style="width:20%">Quarterly Target</th>
-              <th style="width:20%">Actual Achievement</th>
-              <th style="width:11%">Self (1–5)</th>
-              <th style="width:14%">Score</th>
-            </tr>
-          </thead>
-          <tbody>${kraRows}</tbody>
-        </table>
+      <div class="row no-print">
+        <select id="cycleSelect" style="width:auto;" onchange="onCycleChange()"></select>
+        <button class="btn btn-outline btn-sm" onclick="refreshData()">Refresh</button>
       </div>
     </div>
 
-    <div class="section">
-      <div class="section-head">
-        <h2>Competency Assessment (20 Points)</h2>
-        <span class="weight-badge">6 Competencies · 1–5 Scale</span>
-      </div>
-      <div style="overflow-x:auto">
-        <table class="q-table">
-          <thead>
-            <tr>
-              <th style="width:45%">Competency</th>
-              <th style="width:15%">Self Rating (1–5)</th>
-              <th style="width:40%">Remarks</th>
-            </tr>
-          </thead>
-          <tbody>${compRows}</tbody>
-        </table>
-      </div>
-    </div>
+    <div class="tabs no-print" id="navTabs"></div>
 
-    <div class="section">
-      <div class="section-head"><h2>Summary, Key Learnings &amp; Training Needs</h2></div>
-      <label>Self-Appraisal Summary / Key Highlights</label>
-      <textarea rows="3" onchange="state.qpa.selfSummary=this.value">${esc(state.qpa.selfSummary)}</textarea>
-      <label style="margin-top:12px">Key Learnings &amp; Application</label>
-      <textarea rows="2" onchange="state.qpa.learnings=this.value">${esc(state.qpa.learnings)}</textarea>
-      <label style="margin-top:12px">Training Need Identification</label>
-      <textarea rows="2" onchange="state.qpa.trainingNeed=this.value">${esc(state.qpa.trainingNeed)}</textarea>
-    </div>
-  `;
-}
+    <!-- TAB 1: DASHBOARD / APPRAISAL LIST -->
+    <section id="tabDashboard">
+      <div class="grid-4" id="statsGrid" style="margin-bottom:16px;"></div>
 
-async function submitQpa() {
-  try {
-    const tpl = getActiveTemplate();
-    const payload = {
-      email: state.auth.email,
-      session: state.auth.session,
-      sexp: state.auth.sexp,
-      quarter: state.quarter,
-      year: state.year,
-      department: tpl.dept,
-      template: tpl.name,
-      qpa_data: JSON.stringify(state.qpa)
+      <div class="card">
+        <div class="between" style="margin-bottom:12px;">
+          <h3 style="margin:0;">Appraisal Records</h3>
+          <div class="row no-print">
+            <select id="deptFilter" style="width:auto;" onchange="renderAppraisalTable()">
+              <option value="">All Departments / Roles</option>
+              <option value="MARKETING_MANAGER">Marketing Manager Template</option>
+              <option value="DEFAULT">Standard Template</option>
+            </select>
+            <input id="searchInput" type="text" placeholder="Search employee or dept..." style="width:210px;" oninput="renderAppraisalTable()" />
+            <button id="exportCsvBtn" class="btn btn-outline btn-sm hidden" onclick="exportCsv()">Export CSV</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Employee</th>
+                <th>Department / Designation</th>
+                <th>Template</th>
+                <th>Cycle</th>
+                <th>Self Score</th>
+                <th>Mgr Score</th>
+                <th>Status</th>
+                <th class="no-print">Action</th>
+              </tr>
+            </thead>
+            <tbody id="appraisalTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: DEPARTMENT-SPECIFIC APPRAISAL FORM -->
+    <section id="tabForm" class="hidden">
+      <div id="pdfArea" class="card">
+        <div class="between" style="margin-bottom:14px; border-bottom:1px solid var(--border); padding-bottom:12px;">
+          <div>
+            <div class="row" style="gap:8px;">
+              <h3 id="formTitle" style="margin:0;">Appraisal Form</h3>
+              <span id="formTemplateBadge" class="badge b-purple"></span>
+            </div>
+            <div id="formMeta" class="muted"></div>
+          </div>
+          <div class="row">
+            <span id="formStatusBadge" class="badge b-gray"></span>
+            <button class="btn btn-outline btn-sm no-print" onclick="exportPdf()">Export PDF</button>
+            <button class="btn btn-outline btn-sm no-print" onclick="showTab('dashboard')">Back to List</button>
+          </div>
+        </div>
+
+        <!-- Live Weighted Score & Recommendation Banner -->
+        <div class="score-banner">
+          <div>
+            <div class="muted">Weighted Self Score</div>
+            <strong id="liveSelfScore" style="font-size:20px;">0.00 / 5.00</strong>
+          </div>
+          <div>
+            <div class="muted">Weighted Manager Score</div>
+            <strong id="liveMgrScore" style="font-size:20px;">—</strong>
+          </div>
+          <div>
+            <div class="muted">Auto Recommendation</div>
+            <strong id="liveReco" style="font-size:16px;">—</strong>
+          </div>
+        </div>
+
+        <!-- KRAs Section (70% Weight) -->
+        <h4 id="kraSectionTitle">1. Key Result Areas (KRAs) — 70% Weight</h4>
+        <div id="kraContainer"></div>
+
+        <!-- Role Attributes Section (30% Weight) -->
+        <h4 id="attrSectionTitle">2. Role Attributes &amp; Competencies — 30% Weight</h4>
+        <div id="attrContainer"></div>
+
+        <!-- Overall Summaries & Manager Recommendation -->
+        <div class="grid-2" style="margin-top:16px;">
+          <div>
+            <label for="empSummary">Employee Overall Summary &amp; Key Outcomes</label>
+            <textarea id="empSummary" placeholder="Summarize major wins, campaign/project impact, and next-cycle priorities..."></textarea>
+          </div>
+          <div>
+            <label for="mgrSummary">Manager Overall Feedback</label>
+            <textarea id="mgrSummary" placeholder="Provide coaching feedback, leadership observations, and focus areas..."></textarea>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-top:12px;">
+          <div>
+            <label for="mgrRecoSelect">Manager Recommendation</label>
+            <select id="mgrRecoSelect">
+              <option value="">Auto-calculate from score</option>
+              <option value="Promote / Fast-Track">Promote / Fast-Track</option>
+              <option value="Exceeds Expectations">Exceeds Expectations</option>
+              <option value="Meets Expectations">Meets Expectations</option>
+              <option value="Needs Improvement">Needs Improvement</option>
+              <option value="PIP Recommended">PIP Recommended</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="row no-print" style="margin-top:20px; padding-top:14px; border-top:1px solid var(--border); justify-content:flex-end;">
+          <button id="saveDraftBtn" class="btn btn-outline" onclick="saveAppraisal('draft')">Save Draft</button>
+          <button id="submitBtn" class="btn btn-primary" onclick="saveAppraisal('submit')">Submit Appraisal</button>
+          <button id="completeBtn" class="btn btn-success hidden" onclick="saveAppraisal('complete')">Finalize Review</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast"></div>
+
+  <script>
+    /* =========================================================================
+       1. CONFIGURATION & ENDPOINTS
+       Set API_BASE to your Cloudflare Worker / Zoho Creator proxy URL.
+       Leave empty ("") to run locally in Demo Mode.
+       ========================================================================= */
+    const API_BASE = "";
+    const SESSION_KEY = "pa_mgmt_session_v1";
+    const DEMO_DB_KEY = "pa_mgmt_demo_db_v1";
+
+    const CYCLES = [
+      { id: "2026-Q4", label: "Q4 2026 (Quarterly)" },
+      { id: "2026-ANNUAL", label: "FY 2026 (Annual)" },
+      { id: "2026-Q3", label: "Q3 2026 (Quarterly)" }
+    ];
+
+    /* =========================================================================
+       2. DEPARTMENT TEMPLATES REGISTRY
+       Add new department templates here as you expand beyond Marketing Manager.
+       Each record from Creator can supply `department` and/or `roleTitle`
+       (e.g., department: "Marketing", roleTitle: "Marketing Manager").
+       ========================================================================= */
+    const DEPARTMENT_TEMPLATES = {
+      MARKETING_MANAGER: {
+        key: "MARKETING_MANAGER",
+        label: "Marketing Manager Template",
+        kraHeading: "1. Marketing Manager KRAs (Pipeline, ROI & Brand Growth) — 70% Weight",
+        attrHeading: "2. Marketing Leadership & Cross-Functional Competencies — 30% Weight",
+        kras: [
+          {
+            id: "mm_k1",
+            title: "Demand Generation & Qualified Pipeline (MQL / SQL)",
+            desc: "Drives predictable marketing-sourced pipeline and conversion velocity across channels.",
+            kpiHint: "Suggested metrics: Marketing-sourced pipeline ($), MQL-to-SQL conversion %, CAC payback.",
+            weight: 30
+          },
+          {
+            id: "mm_k2",
+            title: "Campaign ROI, ROAS & Budget Governance",
+            desc: "Allocates paid, organic, and event budgets efficiently while hitting target return thresholds.",
+            kpiHint: "Suggested metrics: Blended ROAS / campaign ROI, budget variance %, cost per acquisition.",
+            weight: 25
+          },
+          {
+            id: "mm_k3",
+            title: "Brand Positioning, Messaging & Content Engine",
+            desc: "Sharpens category narrative, sales enablement collateral, and high-performing content assets.",
+            kpiHint: "Suggested metrics: Brand recall/share of voice, sales deck/asset adoption, organic/content lift.",
+            weight: 15
+          }
+        ],
+        attrs: [
+          {
+            id: "mm_a1",
+            title: "Team Leadership & Marketing Talent Coaching",
+            desc: "Mentors specialists/executives, sets clear campaign briefs, and maintains high team velocity.",
+            weight: 10
+          },
+          {
+            id: "mm_a2",
+            title: "Sales & Product Alignment",
+            desc: "Partners closely with Sales on lead quality/hand-offs and with Product on launches.",
+            weight: 10
+          },
+          {
+            id: "mm_a3",
+            title: "Experimentation & Analytics Rigor",
+            desc: "Uses attribution, A/B testing, and funnel metrics to iterate rapidly on campaigns.",
+            weight: 10
+          }
+        ]
+      },
+
+      DEFAULT: {
+        key: "DEFAULT",
+        label: "Standard Appraisal Template",
+        kraHeading: "1. Key Result Areas (KRAs) — 70% Weight",
+        attrHeading: "2. Role Attributes & Competencies — 30% Weight",
+        kras: [
+          {
+            id: "std_k1",
+            title: "Core Deliverable Execution & Quality",
+            desc: "Completes assigned deliverables on schedule with high accuracy and minimal rework.",
+            kpiHint: "Suggested metrics: On-time delivery %, defect/rework rate, milestone completion.",
+            weight: 30
+          },
+          {
+            id: "std_k2",
+            title: "Goal & OKR Achievement",
+            desc: "Meets agreed quarterly or annual objectives and measurable business targets.",
+            kpiHint: "Suggested metrics: Key result completion %, SLA adherence.",
+            weight: 25
+          },
+          {
+            id: "std_k3",
+            title: "Operational & Process Improvement",
+            desc: "Identifies inefficiencies and improves recurring team workflows or documentation.",
+            kpiHint: "Suggested metrics: Cycle-time reduction, runbooks/SOPs shipped.",
+            weight: 15
+          }
+        ],
+        attrs: [
+          {
+            id: "std_a1",
+            title: "Ownership & Accountability",
+            desc: "Takes end-to-end responsibility for outcomes and flags risks proactively.",
+            weight: 10
+          },
+          {
+            id: "std_a2",
+            title: "Collaboration & Communication",
+            desc: "Communicates clearly with stakeholders and supports teammates across functions.",
+            weight: 10
+          },
+          {
+            id: "std_a3",
+            title: "Adaptability & Continuous Learning",
+            desc: "Adapts smoothly to changing priorities and builds relevant domain skills.",
+            weight: 10
+          }
+        ]
+      }
     };
-    if (state.phase === "targets") {
-      payload.action = "save_targets";
-      payload.kras = state.qpa.kras.map(k => ({
-        name: k.name,
-        description: k.target || k.scope,
-        weightage: k.weight,
-        goals: [{ name: k.name + " — Target: " + (k.target || "TBD"), weightage: k.weight }]
-      }));
-      payload.attributes = state.qpa.comps.map(c => ({ name: c.name }));
-    } else {
-      payload.action = "save_rating";
-      payload.overall = state.qpa.selfSummary;
-      payload.learnings = state.qpa.learnings;
-      payload.training = state.qpa.trainingNeed ? [{ need: state.qpa.trainingNeed, benefit: "", fulfilled: "" }] : [];
+
+    /**
+     * Resolves which template key applies to a Creator appraisal record.
+     * Checks `department` and `roleTitle` (or `designation`) for Marketing Manager.
+     */
+    function resolveTemplateKey(record) {
+      const dept = String(record?.department || record?.dept || "").trim().toLowerCase();
+      const roleTitle = String(record?.roleTitle || record?.designation || "").trim().toLowerCase();
+
+      const isMarketingMgr =
+        roleTitle.includes("marketing manager") ||
+        (dept.includes("marketing") && roleTitle.includes("manager")) ||
+        dept === "marketing manager";
+
+      return isMarketingMgr ? "MARKETING_MANAGER" : "DEFAULT";
     }
-    await apiCall(payload);
-    document.getElementById("statusText").textContent = `✅ Saved ${tpl.name} (${state.quarter} ${state.year}).`;
-  } catch (err) {
-    document.getElementById("statusText").textContent = `❌ ${err.message}`;
-  }
-}
-</script>
+
+    /**
+     * Hydrates a record's `kras` and `attrs` from the resolved template while
+     * preserving any saved ratings/comments already stored in Creator or Demo DB.
+     */
+    function hydrateRecordWithTemplate(record) {
+      const tplKey = resolveTemplateKey(record);
+      const tpl = DEPARTMENT_TEMPLATES[tplKey] || DEPARTMENT_TEMPLATES.DEFAULT;
+
+      const existingKras = new Map((record.kras || []).map(k => [k.id, k]));
+      const existingAttrs = new Map((record.attrs || []).map(a => [a.id, a]));
+
+      return {
+        ...record,
+        templateKey: tpl.key,
+        kras: tpl.kras.map(base => {
+          const prev = existingKras.get(base.id) || {};
+          return {
+            ...base,
+            selfRating: prev.selfRating ?? "",
+            selfComment: prev.selfComment ?? "",
+            mgrRating: prev.mgrRating ?? "",
+            mgrComment: prev.mgrComment ?? ""
+          };
+        }),
+        attrs: tpl.attrs.map(base => {
+          const prev = existingAttrs.get(base.id) || {};
+          return {
+            ...base,
+            selfRating: prev.selfRating ?? "",
+            selfComment: prev.selfComment ?? "",
+            mgrRating: prev.mgrRating ?? "",
+            mgrComment: prev.mgrComment ?? ""
+          };
+        })
+      };
+    }
+
+    /* =========================================================================
+       3. APPLICATION STATE
+       ========================================================================= */
+    let state = {
+      user: null,
+      cycleId: CYCLES[0].id,
+      appraisals: [],
+      activeId: null,
+      activeRecord: null,
+      pendingEmail: "",
+      activeTab: "dashboard"
+    };
+
+    /* =========================================================================
+       4. HELPERS & SCORING
+       ========================================================================= */
+    function toast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => el.classList.remove("show"), 3200);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "").replace(/[&<>"']/g, m => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    function qdReco(score) {
+      const n = Number(score);
+      if (!n || isNaN(n)) return "—";
+      if (n >= 4.5) return "Promote / Fast-Track";
+      if (n >= 3.8) return "Exceeds Expectations";
+      if (n >= 3.0) return "Meets Expectations";
+      if (n >= 2.0) return "Needs Improvement";
+      return "PIP Recommended";
+    }
+
+    function statusBadge(status) {
+      const map = {
+        "Draft": "b-gray",
+        "Submitted": "b-amber",
+        "Completed": "b-green"
+      };
+      return `<span class="badge ${map[status] || "b-gray"}">${escapeHtml(status || "Draft")}</span>`;
+    }
+
+    function templateBadge(tplKey) {
+      if (tplKey === "MARKETING_MANAGER") {
+        return `<span class="badge b-purple">Marketing Manager</span>`;
+      }
+      return `<span class="badge b-blue">Standard</span>`;
+    }
+
+    function calcWeighted(items, field) {
+      let totalWeight = 0;
+      let weightedSum = 0;
+      for (const it of items || []) {
+        const val = Number(it[field]);
+        const w = Number(it.weight) || 0;
+        if (val >= 1 && val <= 5 && w > 0) {
+          weightedSum += val * w;
+          totalWeight += w;
+        }
+      }
+      if (!totalWeight) return null;
+      return Number((weightedSum / totalWeight).toFixed(2));
+    }
+
+    /* =========================================================================
+       5. DEMO DATABASE & API CLIENT
+       ========================================================================= */
+    function getDemoDb() {
+      const raw = localStorage.getItem(DEMO_DB_KEY);
+      if (raw) return JSON.parse(raw);
+
+      const seed = {
+        users: [
+          { email: "kavita.mkt@company.com", name: "Kavita Nair", role: "employee", department: "Marketing", roleTitle: "Marketing Manager", managerEmail: "rohan.mgr@company.com" },
+          { email: "ananya.eng@company.com", name: "Ananya Sharma", role: "employee", department: "Engineering", roleTitle: "Software Engineer", managerEmail: "rohan.mgr@company.com" },
+          { email: "rohan.mgr@company.com", name: "Rohan Deshmukh", role: "manager", department: "Growth & Ops", roleTitle: "Department Head", managerEmail: "meera.hr@company.com" },
+          { email: "meera.hr@company.com", name: "Meera Kulkarni", role: "hr", department: "People Ops", roleTitle: "HR Lead", managerEmail: "" }
+        ],
+        appraisals: [
+          {
+            id: "apr-mkt-01",
+            cycleId: "2026-Q4",
+            employeeEmail: "kavita.mkt@company.com",
+            employeeName: "Kavita Nair",
+            department: "Marketing",
+            roleTitle: "Marketing Manager",
+            managerEmail: "rohan.mgr@company.com",
+            status: "Draft",
+            kras: [
+              { id: "mm_k1", selfRating: 4, selfComment: "Grew SQL volume by 28% via webinar & paid search funnels.", mgrRating: "", mgrComment: "" },
+              { id: "mm_k2", selfRating: 4, selfComment: "Achieved 3.6x ROAS across Q4 paid campaigns.", mgrRating: "", mgrComment: "" }
+            ],
+            attrs: [
+              { id: "mm_a1", selfRating: 5, selfComment: "Ran weekly campaign reviews and unblocked two campaign executives.", mgrRating: "", mgrComment: "" }
+            ],
+            empSummary: "Scaled qualified inbound pipeline while keeping paid CAC within target.",
+            mgrSummary: "",
+            recommendation: ""
+          },
+          {
+            id: "apr-eng-01",
+            cycleId: "2026-Q4",
+            employeeEmail: "ananya.eng@company.com",
+            employeeName: "Ananya Sharma",
+            department: "Engineering",
+            roleTitle: "Software Engineer",
+            managerEmail: "rohan.mgr@company.com",
+            status: "Submitted",
+            kras: [
+              { id: "std_k1", selfRating: 4, selfComment: "Shipped API integrations on schedule.", mgrRating: 4, mgrComment: "Clean implementation." }
+            ],
+            attrs: [],
+            empSummary: "Delivered Q4 engineering milestones reliably.",
+            mgrSummary: "Strong execution across sprints.",
+            recommendation: ""
+          }
+        ]
+      };
+      localStorage.setItem(DEMO_DB_KEY, JSON.stringify(seed));
+      return seed;
+    }
+
+    function saveDemoDb(db) {
+      localStorage.setItem(DEMO_DB_KEY, JSON.stringify(db));
+    }
+
+    async function apiCall(action, payload = {}) {
+      if (!API_BASE) return demoApi(action, payload);
+
+      const res = await fetch(`${API_BASE.replace(/\/$/, "")}/${action}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(state.user?.token ? { Authorization: `Bearer ${state.user.token}` } : {})
+        },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+      return data;
+    }
+
+    async function demoApi(action, payload) {
+      const db = getDemoDb();
+
+      if (action === "auth/request-code") {
+        const email = (payload.email || "").trim().toLowerCase();
+        const user = db.users.find(u => u.email === email);
+        if (!user) throw new Error("Email not found in Demo Mode. Pick one of the quick-login accounts.");
+        return { ok: true, demoCode: "123456" };
+      }
+
+      if (action === "auth/verify-code") {
+        const email = (payload.email || "").trim().toLowerCase();
+        if (String(payload.code).trim() !== "123456") throw new Error("Use code 123456 in Demo Mode.");
+        const user = db.users.find(u => u.email === email);
+        if (!user) throw new Error("User not found.");
+        return { ok: true, user: { ...user, token: "demo-token" } };
+      }
+
+      if (action === "appraisals/list") {
+        const u = state.user;
+        let list = db.appraisals.filter(a => a.cycleId === payload.cycleId);
+        if (u.role === "employee") {
+          list = list.filter(a => a.employeeEmail === u.email);
+        } else if (u.role === "manager") {
+          list = list.filter(a => a.managerEmail === u.email || a.employeeEmail === u.email);
+        }
+        return { ok: true, appraisals: list.map(hydrateRecordWithTemplate) };
+      }
+
+      if (action === "appraisals/save") {
+        const rec = payload.record;
+        const idx = db.appraisals.findIndex(a => a.id === rec.id);
+        if (idx >= 0) db.appraisals[idx] = rec;
+        else db.appraisals.push(rec);
+        saveDemoDb(db);
+        return { ok: true, record: rec };
+      }
+
+      throw new Error(`Unsupported action: ${action}`);
+    }
+
+    /* =========================================================================
+       6. AUTHENTICATION FLOW
+       ========================================================================= */
+    function fillDemo(email) {
+      document.getElementById("emailInput").value = email;
+    }
+
+    async function requestCode() {
+      const email = document.getElementById("emailInput").value.trim().toLowerCase();
+      if (!email) return toast("Please enter your email address.");
+      const btn = document.getElementById("sendCodeBtn");
+      btn.disabled = true;
+      try {
+        const res = await apiCall("auth/request-code", { email });
+        state.pendingEmail = email;
+        document.getElementById("stepEmail").classList.add("hidden");
+        document.getElementById("stepCode").classList.remove("hidden");
+        document.getElementById("codeSentMsg").textContent = res.demoCode
+          ? `Demo code for ${email}: ${res.demoCode}`
+          : `6-digit code sent to ${email}.`;
+        if (res.demoCode) document.getElementById("codeInput").value = res.demoCode;
+      } catch (e) {
+        toast(e.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function verifyCode() {
+      const code = document.getElementById("codeInput").value.trim();
+      if (!/^\d{6}$/.test(code)) return toast("Please enter a 6-digit numeric code.");
+      const btn = document.getElementById("verifyCodeBtn");
+      btn.disabled = true;
+      try {
+        const res = await apiCall("auth/verify-code", { email: state.pendingEmail, code });
+        state.user = res.user;
+        localStorage.setItem(SESSION_KEY, JSON.stringify(state.user));
+        enterApp();
+      } catch (e) {
+        toast(e.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function backToEmail() {
+      document.getElementById("stepCode").classList.add("hidden");
+      document.getElementById("stepEmail").classList.remove("hidden");
+    }
+
+    function logout() {
+      localStorage.removeItem(SESSION_KEY);
+      state.user = null;
+      state.activeRecord = null;
+      document.getElementById("appView").classList.add("hidden");
+      document.getElementById("userBar").classList.add("hidden");
+      document.getElementById("authView").classList.remove("hidden");
+      backToEmail();
+    }
+
+    /* =========================================================================
+       7. DASHBOARD & TABLE RENDERING
+       ========================================================================= */
+    async function enterApp() {
+      document.getElementById("authView").classList.add("hidden");
+      document.getElementById("appView").classList.remove("hidden");
+      document.getElementById("userBar").classList.remove("hidden");
+      document.getElementById("userLabel").textContent = `${state.user.name} (${state.user.email})`;
+      document.getElementById("roleBadge").textContent = state.user.role.toUpperCase();
+
+      const sel = document.getElementById("cycleSelect");
+      sel.innerHTML = CYCLES.map(c => `<option value="${c.id}">${c.label}</option>`).join("");
+      sel.value = state.cycleId;
+
+      document.getElementById("exportCsvBtn").classList.toggle("hidden", state.user.role === "employee");
+      renderTabs();
+      showTab("dashboard");
+      await refreshData();
+    }
+
+    function renderTabs() {
+      const tabs = [{ id: "dashboard", label: state.user.role === "employee" ? "My Appraisals" : "Dashboard" }];
+      if (state.activeRecord) tabs.push({ id: "form", label: "Active Review" });
+      document.getElementById("navTabs").innerHTML = tabs.map(t =>
+        `<button class="tab ${state.activeTab === t.id ? "active" : ""}" onclick="showTab('${t.id}')">${t.label}</button>`
+      ).join("");
+    }
+
+    function showTab(tabId) {
+      state.activeTab = tabId;
+      document.getElementById("tabDashboard").classList.toggle("hidden", tabId !== "dashboard");
+      document.getElementById("tabForm").classList.toggle("hidden", tabId !== "form");
+      renderTabs();
+    }
+
+    async function onCycleChange() {
+      state.cycleId = document.getElementById("cycleSelect").value;
+      await refreshData();
+    }
+
+    async function refreshData() {
+      try {
+        const res = await apiCall("appraisals/list", { cycleId: state.cycleId });
+        state.appraisals = (res.appraisals || []).map(hydrateRecordWithTemplate);
+        renderStats();
+        renderAppraisalTable();
+      } catch (e) {
+        toast(e.message);
+      }
+    }
+
+    function renderStats() {
+      const list = state.appraisals;
+      const submitted = list.filter(a => a.status === "Submitted").length;
+      const completed = list.filter(a => a.status === "Completed").length;
+      const mktCount = list.filter(a => a.templateKey === "MARKETING_MANAGER").length;
+
+      document.getElementById("statsGrid").innerHTML = `
+        <div class="stat-card"><div class="stat-label">Total Appraisals</div><div class="stat-val">${list.length}</div></div>
+        <div class="stat-card"><div class="stat-label">Marketing Manager</div><div class="stat-val">${mktCount}</div></div>
+        <div class="stat-card"><div class="stat-label">Submitted for Review</div><div class="stat-val">${submitted}</div></div>
+        <div class="stat-card"><div class="stat-label">Completed</div><div class="stat-val">${completed}</div></div>
+      `;
+    }
+
+    function renderAppraisalTable() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const tplFilter = document.getElementById("deptFilter").value;
+
+      const rows = state.appraisals.filter(a => {
+        if (tplFilter && a.templateKey !== tplFilter) return false;
+        if (!q) return true;
+        return (
+          (a.employeeName || "").toLowerCase().includes(q) ||
+          (a.department || "").toLowerCase().includes(q) ||
+          (a.roleTitle || "").toLowerCase().includes(q)
+        );
+      });
+
+      const tbody = document.getElementById("appraisalTableBody");
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="8" class="muted" style="text-align:center; padding:24px;">No appraisals match the current filter.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = rows.map(a => {
+        const items = [...(a.kras || []), ...(a.attrs || [])];
+        const selfS = calcWeighted(items, "selfRating");
+        const mgrS = calcWeighted(items, "mgrRating");
+        const actionLabel = state.user.role === "employee"
+          ? (a.status === "Draft" ? "Edit" : "View")
+          : (a.status === "Completed" ? "View" : "Review");
+
+        return `
+          <tr>
+            <td><strong>${escapeHtml(a.employeeName)}</strong><div class="muted">${escapeHtml(a.employeeEmail)}</div></td>
+            <td>${escapeHtml(a.department || "—")}<div class="muted">${escapeHtml(a.roleTitle || "")}</div></td>
+            <td>${templateBadge(a.templateKey)}</td>
+            <td>${escapeHtml(a.cycleId)}</td>
+            <td>${selfS ? selfS.toFixed(2) : "—"}</td>
+            <td>${mgrS ? mgrS.toFixed(2) : "—"}</td>
+            <td>${statusBadge(a.status)}</td>
+            <td class="no-print"><button class="btn btn-outline btn-sm" onclick="openAppraisal('${a.id}')">${actionLabel}</button></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    /* =========================================================================
+       8. FORM / REVIEW RENDERING & SAVING
+       ========================================================================= */
+    function openAppraisal(id) {
+      const found = state.appraisals.find(a => a.id === id);
+      if (!found) return;
+      state.activeId = id;
+      state.activeRecord = hydrateRecordWithTemplate(JSON.parse(JSON.stringify(found)));
+      renderForm();
+      showTab("form");
+    }
+
+    function renderRatingSection(containerId, items, prefix) {
+      const isEmployee = state.user.role === "employee";
+      const isLockedForEmp = isEmployee && state.activeRecord.status !== "Draft";
+      const isMgrEditable = state.user.role === "manager" || state.user.role === "hr";
+      const isLockedForMgr = isMgrEditable && state.activeRecord.status === "Completed";
+
+      document.getElementById(containerId).innerHTML = items.map((it, i) => `
+        <div class="item-card">
+          <div class="between" style="margin-bottom:8px;">
+            <div>
+              <strong>${escapeHtml(it.title)}</strong>
+              <span class="badge b-blue" style="margin-left:6px;">${it.weight}%</span>
+              <div class="muted">${escapeHtml(it.desc)}</div>
+              ${it.kpiHint ? `<div class="kpi-hint">${escapeHtml(it.kpiHint)}</div>` : ""}
+            </div>
+          </div>
+          <div class="grid-2">
+            <div>
+              <label>Self Rating (1–5)</label>
+              <select ${!isEmployee || isLockedForEmp ? "disabled" : ""}
+                onchange="updateItem('${prefix}', ${i}, 'selfRating', this.value)">
+                <option value="">Select rating</option>
+                ${[1,2,3,4,5].map(v => `<option value="${v}" ${Number(it.selfRating) === v ? "selected" : ""}>${v}</option>`).join("")}
+              </select>
+              <textarea style="margin-top:6px;" placeholder="Self review notes & evidence..."
+                ${!isEmployee || isLockedForEmp ? "disabled" : ""}
+                oninput="updateItem('${prefix}', ${i}, 'selfComment', this.value)">${escapeHtml(it.selfComment || "")}</textarea>
+            </div>
+            <div>
+              <label>Manager Rating (1–5)</label>
+              <select ${!isMgrEditable || isLockedForMgr ? "disabled" : ""}
+                onchange="updateItem('${prefix}', ${i}, 'mgrRating', this.value)">
+                <option value="">Select rating</option>
+                ${[1,2,3,4,5].map(v => `<option value="${v}" ${Number(it.mgrRating) === v ? "selected" : ""}>${v}</option>`).join("")}
+              </select>
+              <textarea style="margin-top:6px;" placeholder="Manager evaluation notes..."
+                ${!isMgrEditable || isLockedForMgr ? "disabled" : ""}
+                oninput="updateItem('${prefix}', ${i}, 'mgrComment', this.value)">${escapeHtml(it.mgrComment || "")}</textarea>
+            </div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function updateItem(prefix, idx, field, val) {
+      state.activeRecord[prefix][idx][field] = field.includes("Rating") ? (val ? Number(val) : "") : val;
+      updateLiveScores();
+    }
+
+    function updateLiveScores() {
+      const all = [...(state.activeRecord.kras || []), ...(state.activeRecord.attrs || [])];
+      const selfS = calcWeighted(all, "selfRating");
+      const mgrS = calcWeighted(all, "mgrRating");
+      document.getElementById("liveSelfScore").textContent = selfS ? `${selfS.toFixed(2)} / 5.00` : "0.00 / 5.00";
+      document.getElementById("liveMgrScore").textContent = mgrS ? `${mgrS.toFixed(2)} / 5.00` : "—";
+      document.getElementById("liveReco").textContent = qdReco(mgrS);
+    }
+
+    function renderForm() {
+      const rec = state.activeRecord;
+      const tpl = DEPARTMENT_TEMPLATES[rec.templateKey] || DEPARTMENT_TEMPLATES.DEFAULT;
+      const isEmp = state.user.role === "employee";
+      const isMgr = state.user.role === "manager" || state.user.role === "hr";
+
+      document.getElementById("formTitle").textContent = `${rec.employeeName} — ${rec.cycleId}`;
+      document.getElementById("formTemplateBadge").outerHTML = `<span id="formTemplateBadge">${templateBadge(rec.templateKey)}</span>`;
+      document.getElementById("formMeta").textContent =
+        `${rec.department || "Department"} • ${rec.roleTitle || "Role"} • ${rec.employeeEmail}`;
+      document.getElementById("formStatusBadge").outerHTML = `<span id="formStatusBadge">${statusBadge(rec.status)}</span>`;
+
+      document.getElementById("kraSectionTitle").textContent = tpl.kraHeading;
+      document.getElementById("attrSectionTitle").textContent = tpl.attrHeading;
+
+      renderRatingSection("kraContainer", rec.kras, "kras");
+      renderRatingSection("attrContainer", rec.attrs, "attrs");
+
+      const empSum = document.getElementById("empSummary");
+      const mgrSum = document.getElementById("mgrSummary");
+      const recoSel = document.getElementById("mgrRecoSelect");
+
+      empSum.value = rec.empSummary || "";
+      mgrSum.value = rec.mgrSummary || "";
+      recoSel.value = rec.recommendation || "";
+
+      empSum.disabled = !isEmp || rec.status !== "Draft";
+      mgrSum.disabled = !isMgr || rec.status === "Completed";
+      recoSel.disabled = !isMgr || rec.status === "Completed";
+
+      document.getElementById("saveDraftBtn").classList.toggle("hidden", rec.status === "Completed");
+      document.getElementById("submitBtn").classList.toggle("hidden", !isEmp || rec.status !== "Draft");
+      document.getElementById("completeBtn").classList.toggle("hidden", !isMgr || rec.status === "Completed");
+
+      updateLiveScores();
+    }
+
+    async function saveAppraisal(mode) {
+      const rec = state.activeRecord;
+      rec.empSummary = document.getElementById("empSummary").value.trim();
+      rec.mgrSummary = document.getElementById("mgrSummary").value.trim();
+      const manualReco = document.getElementById("mgrRecoSelect").value;
+      const all = [...rec.kras, ...rec.attrs];
+      const mgrS = calcWeighted(all, "mgrRating");
+      rec.recommendation = manualReco || (mgrS ? qdReco(mgrS) : "");
+
+      if (mode === "submit") rec.status = "Submitted";
+      if (mode === "complete") {
+        if (!mgrS) return toast("Please enter manager ratings before finalizing.");
+        rec.status = "Completed";
+      }
+
+      try {
+        await apiCall("appraisals/save", { record: rec });
+        toast(mode === "complete" ? "Review finalized!" : mode === "submit" ? "Appraisal submitted!" : "Draft saved.");
+        await refreshData();
+        renderForm();
+      } catch (e) {
+        toast(e.message);
+      }
+    }
+
+    /* =========================================================================
+       9. PDF & CSV EXPORTS
+       ========================================================================= */
+    function exportPdf() {
+      const el = document.getElementById("pdfArea");
+      const filename = `${(state.activeRecord.employeeName || "appraisal").replace(/\s+/g, "_")}_${state.activeRecord.cycleId}.pdf`;
+      if (window.html2pdf) {
+        html2pdf().set({
+          margin: 10,
+          filename,
+          html2canvas: { scale: 2 },
+          jsPDF: { unit: "mm", format: "a4", orientation: "portrait" }
+        }).from(el).save();
+      } else {
+        window.print();
+      }
+    }
+
+    function exportCsv() {
+      const headers = ["Employee", "Email", "Department", "Role", "Template", "Cycle", "Self Score", "Mgr Score", "Status"];
+      const lines = state.appraisals.map(a => {
+        const items = [...(a.kras || []), ...(a.attrs || [])];
+        const s = calcWeighted(items, "selfRating") ?? "";
+        const m = calcWeighted(items, "mgrRating") ?? "";
+        return [a.employeeName, a.employeeEmail, a.department, a.roleTitle, a.templateKey, a.cycleId, s, m, a.status]
+          .map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",");
+      });
+      const blob = new Blob([[headers.join(","), ...lines].join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `appraisals_${state.cycleId}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+    }
+
+    /* =========================================================================
+       10. BOOTSTRAP
+       ========================================================================= */
+    (function init() {
+      const isDemo = !API_BASE;
+      document.getElementById("modeBadge").classList.toggle("hidden", !isDemo);
+      document.getElementById("demoQuickLogin").classList.toggle("hidden", !isDemo);
+
+      const saved = localStorage.getItem(SESSION_KEY);
+      if (saved) {
+        try {
+          state.user = JSON.parse(saved);
+          enterApp();
+        } catch {
+          localStorage.removeItem(SESSION_KEY);
+        }
+      }
+    })();
+  </script>
 </body>
 </html>
