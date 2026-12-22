@@ -2668,6 +2668,7 @@ function setQpaRevisionStatus(i, v){
   markUnsaved();
 }
 function setQpaNewTask(i, v){ qo(state.qpa.t, i).newTask = v; markUnsaved(); }
+function setQpaNewTaskDate(i, v){ qo(state.qpa.t, i).newTaskDate = v; markUnsaved(); }
 function setQpaTD(i, v){ qo(state.qpa.t, i).d = v; markUnsaved(); }
 function setQpaNP(i, f, v, j){ const o = qo(state.qpa.np || (state.qpa.np = []), i); if(f === 'mt'){ o.mt = o.mt || []; o.mt[j] = v; } else o[f] = v; markUnsaved(); }
 function setQpaMT(i, j, v){ const o = qo(state.qpa.t, i); o.mt = o.mt || []; o.mt[j] = v; markUnsaved(); }
@@ -2855,8 +2856,9 @@ function qdKra(rows, F){
         else if(r === 'weight') v = `<b>${pdfFmt(dw, 2)}</b>`;
         else if(r === 'target'){
           if(completedTaskForSelf){
-            v = `<div class="qd-val qd-pre"><b>New quarterly task:</b> ${esc(t.newTask || '')}</div>`
-              + `<div class="qd-td"><span>Target date</span><span class="qd-val">${esc(t.d || '—')}</span></div>`;
+            /* Show only the employee-entered new task and its own new target date. */
+            v = `<div class="qd-val qd-pre">${esc(t.newTask || '')}</div>`
+              + `<div class="qd-td"><span>Target date</span><span class="qd-val">${esc(t.newTaskDate || '—')}</span></div>`;
           }else{
             v = (ms ? qdImportedIn(F, (t.mt || [])[j] || '', `setQpaMT(${i},${j},this.value)`) : qdImportedTa(F, t.t || '', `setQpaT(${i},this.value)`, 2))
               + (j === nm - 1 ? `<div class="qd-td"><span>Target date</span>${qdImportedIn(F, t.d || '', `setQpaTD(${i},this.value)`, '', 'date')}</div>` : '');
@@ -2877,7 +2879,7 @@ function qdKra(rows, F){
       if(showIfRevised && j === 0){
         const status = String(t.revisionStatus || '');
         let revisionCell = `<select aria-label="If Revised for ${esc(k.n)}" onchange="setQpaRevisionStatus(${i},this.value)"><option value="" ${status === '' ? 'selected' : ''}>— Select —</option><option value="Completed" ${status === 'Completed' ? 'selected' : ''}>Completed</option><option value="Revised" ${status === 'Revised' ? 'selected' : ''}>Revised</option></select>`;
-        if(status === 'Completed') revisionCell += `<div class="qd-td"><span>New task</span>${qdTa(F, F.T, t.newTask || '', `setQpaNewTask(${i},this.value)`, 2, 'Enter new task')}</div>`;
+        if(status === 'Completed') revisionCell += `<div class="qd-td"><span>New task</span>${qdTa(F, F.T, t.newTask || '', `setQpaNewTask(${i},this.value)`, 2, 'Enter new task')}<span>New target date</span>${qdIn(F, F.T, t.newTaskDate || '', `setQpaNewTaskDate(${i},this.value)`, '', 'date')}</div>`;
         tr += `<td${ms && nm > 1 ? ` rowspan="${nm}"` : ''}>${revisionCell}</td>`;
       }
       body += tr + '</tr>';
@@ -3133,6 +3135,7 @@ function validateQpaTargets(){
     if(qpaHasIfRevised()){
       if(!['Completed','Revised'].includes(String(t.revisionStatus || ''))) return `KRA ${i+1} (${k.n}): select Completed or Revised in the If Revised column.`;
       if(t.revisionStatus === 'Completed' && !String(t.newTask || '').trim()) return `KRA ${i+1} (${k.n}): enter the new task because the previous task is marked Completed.`;
+      if(t.revisionStatus === 'Completed' && !String(t.newTaskDate || '').trim()) return `KRA ${i+1} (${k.n}): enter the new target date for the completed task.`;
     }
   }
   return '';
@@ -3286,7 +3289,8 @@ async function qpaPrefillPrev(token){
         mt:Array.isArray(x.mt) ? x.mt.slice() : [],
         d:String(x.d || ''),
         revisionStatus:String(local.revisionStatus || ''),
-        newTask:String(local.newTask || '')
+        newTask:String(local.newTask || ''),
+        newTaskDate:String(local.newTaskDate || '')
       };
     });
     state.qpaPrefilled = pv.q + ' ' + pv.y;
@@ -3904,3 +3908,4 @@ window.addEventListener('beforeunload', e => { saveDraft(); if(state.busy){ e.pr
 </script>
 </body>
 </html>
+
