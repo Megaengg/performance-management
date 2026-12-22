@@ -1193,7 +1193,7 @@ async function loadPeriod(){
     if(state.mode === 'admin' && !r.final_done && state.final.payout === '' && r.mgr_done){ const c0 = hodCalc(); if(varSetupOk()) state.final.payout = String(c0.payout); }
     state.legacyPaf = currentTemplate() === 'qpa' && state.kras.some(k => (k.goals || []).some(g => String(g.raw || '').startsWith('[PAF]')));
     if(isQpa()){
-      if(state.phase === 'targets'){ if(!restoreDraft() || !state.kras.length || !state.kras.every(k => k.qi !== undefined)){ initQpa(); qpaPrefillPrev(token); } else if(state.quarter !== 'Q1') qpaPrefillPrev(token); }
+      if(state.phase === 'targets'){ if(!restoreDraft() || !state.kras.length || !state.kras.every(k => k.qi !== undefined)){ initQpa(); qpaPrefillPrev(token); } }
       else { readQpaFromServer(rv); if(state.phase === 'rating' && state.mode !== 'view') restoreDraft(); }
     }
     else if(isLeader()){
@@ -2611,11 +2611,11 @@ function initQpa(){
     goals:[{ id:nid('g'), recId:'', name:k.n, html:'', raw:'', achievement:'', weightage:k.w, selfRating:'', apprRating:'' }] }));
   const w = splitEven(ROLE_SHARE, cfg.comps.length);
   state.attributes = cfg.comps.map((c, i) => ({ id:nid('a'), recId:'', ci:i, name:c.n, weightage:w[i], rating:'', apprRating:'' }));
-  state.qpa = qpaBlank(); state.qpam = qpaMBlank(); state.qpaPrefilled = '';
+  state.qpa = qpaBlank(); state.qpam = qpaMBlank();
 }
 function qpaJson(txt){ try{ const s = String(txt || '').trim(); return s ? JSON.parse(s) : null; }catch(e){ return null; } }
 function readQpaFromServer(rv){
-  const cfg = qpaCfg(); state.qpa = qpaBlank(); state.qpam = qpaMBlank(); state.qpaPrefilled = ''; if(!cfg) return;
+  const cfg = qpaCfg(); state.qpa = qpaBlank(); state.qpam = qpaMBlank(); if(!cfg) return;
   const names = cfg.kras.map(k => k.n.toLowerCase());
   state.kras.forEach((k, i) => {
     const g = (k.goals || [])[0] || {}, raw = String(g.raw || '');
@@ -2643,18 +2643,20 @@ function readQpaFromServer(rv){
   if(state.mode === 'admin' && !state.finalDone && !state.final.rating && state.mgrDone){ const sc = qpaScores('appr'); if(sc.complete) state.final.rating = qpaBand(sc.total); }
 }
 function qKra(qi){ return state.kras.find(k => k.qi === qi); }
-const QPA_REVISED = ['Completed', 'Revised'];
-function qdRevised(F, v, on){
-  if(F.print || !F.T) return `<span class="qd-val">${esc(v)}</span>`;
-  return `<select onchange="${on}"><option value=""></option>${QPA_REVISED.map(o => `<option ${v === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
-}
-function setQpaRv(i, j, v){ const o = qo(state.qpa.t, i); if(j === null) o.rv = v; else { o.mrv = o.mrv || []; o.mrv[j] = v; } markUnsaved(); }
 function qGoal(qi){ const k = qKra(qi); return k && k.goals && k.goals[0]; }
 function qAttr(ci){ return state.attributes.find(a => a.ci === ci); }
 /* ---- setters (never re-render while typing) ---- */
 function qo(obj, i){ if(!obj[i] || typeof obj[i] !== 'object') obj[i] = {}; return obj[i]; }
 function setQpaH(id, v){ state.qpa.h[id] = v; markUnsaved(); }
 function setQpaT(i, v){ qo(state.qpa.t, i).t = v; markUnsaved(); }
+function qpaHasIfRevised(){ return ['Q2','Q3','Q4'].includes(state.quarter); }
+function setQpaRevisionStatus(i, v){
+  const o = qo(state.qpa.t, i);
+  o.revisionStatus = v;
+  renderPage();
+  markUnsaved();
+}
+function setQpaNewTask(i, v){ qo(state.qpa.t, i).newTask = v; markUnsaved(); }
 function setQpaTD(i, v){ qo(state.qpa.t, i).d = v; markUnsaved(); }
 function setQpaNP(i, f, v, j){ const o = qo(state.qpa.np || (state.qpa.np = []), i); if(f === 'mt'){ o.mt = o.mt || []; o.mt[j] = v; } else o[f] = v; markUnsaved(); }
 function setQpaMT(i, j, v){ const o = qo(state.qpa.t, i); o.mt = o.mt || []; o.mt[j] = v; markUnsaved(); }
@@ -2800,14 +2802,13 @@ function qdKraRoles(h){ const nameIdx = (h[0] || '').toLowerCase() === 'no.' ? 1
 function qdKra(rows, F){
   const cfg = qpaCfg(); let hdr = rows[0].map(qdCell), roles = qdKraRoles(rows[0].map(qdT));
   if(!roles.includes('appr') && roles.includes('self')){ const si = roles.indexOf('self'); hdr.splice(si + 1, 0, 'Appraiser Rating<br>(1–5)'); roles.splice(si + 1, 0, 'appr'); }
-  /* Q2, Q3, Q4: "If Revised" column next to the target (Q1 keeps the standard columns) */
-  const ti = roles.indexOf('target');
-  if(state.quarter !== 'Q1' && ti >= 0){ hdr.splice(ti + 1, 0, 'If Revised'); roles.splice(ti + 1, 0, 'revised'); }
-  const vis = roles.map(r => F.T ? ['no','name','measure','weight','target','revised','static'].includes(r) : ((r !== 'score') || F.showScore));
+  /* Q2-Q4 only: one completion/revision status cell per KRA. Q1 remains unchanged. */
+  const showIfRevised = !!F.T && qpaHasIfRevised();
+  if(showIfRevised) hdr.push('If Revised');
+  const vis = roles.map(r => F.T ? ['no','name','measure','weight','target','static','ifrevised'].includes(r) : ((r !== 'score') || F.showScore));
   const ni = roles.indexOf('name');
   const labels = rows.slice(1).filter(r => qdT(r[ni])).map(r => r[ni]);
   const docRows = rows.slice(1);
-  const docCol = ci => ci - (roles.slice(0, ci).includes('revised') ? 1 : 0);   // the Word table has no "If Revised" cell
   const sa = qpaScores('appr');
   let body = '';
   cfg.kras.forEach((k, i) => {
@@ -2817,14 +2818,13 @@ function qdKra(rows, F){
       const jj = ms ? j : null; let tr = '<tr class="pa-avoid">';
       roles.forEach((r, ci) => { if(!vis[ci]) return;
         const span = ms && nm > 1 ? ` rowspan="${nm}"` : '';
-        const once = ['no','name','weight','self','appr','remark','score','scoreev'].includes(r) || (r === 'static' && ms);
+        const once = ['no','name','weight','self','appr','remark','score','scoreev','ifrevised'].includes(r) || (r === 'static' && ms);
         if(once && j > 0) return;
         const sp = once ? span : '';
         let v = '';
         if(r === 'no') v = String(i + 1);
         else if(r === 'name') v = labels[i] ? qdCell(labels[i]) : `<b>${esc(k.n)}</b>`;
-        else if(r === 'measure') v = ms ? esc(ms[j]) : qdCell(docRow[docCol(ci)]) || esc(k.h || '');
-        else if(r === 'revised') v = qdRevised(F, ms ? (t.mrv || [])[j] : t.rv, `setQpaRv(${i},${jj},this.value)`);
+        else if(r === 'measure') v = ms ? esc(ms[j]) : qdCell(docRow[ci]) || esc(k.h || '');
         else if(r === 'weight') v = `<b>${pdfFmt(dw, 2)}</b>`;
         else if(r === 'target') v = (ms ? qdIn(F, F.T, (t.mt || [])[j] || '', `setQpaMT(${i},${j},this.value)`) : qdTa(F, F.T, t.t || '', `setQpaT(${i},this.value)`, 2))
           + (j === nm - 1 ? `<div class="qd-td"><span>Target date</span>${qdIn(F, F.T, t.d || '', `setQpaTD(${i},this.value)`, '', 'date')}</div>` : '');
@@ -2836,9 +2836,16 @@ function qdKra(rows, F){
         else if(r === 'remark') v = qdTa(F, F.M, state.qpam.r[i] || '', `setQpaR(${i},this.value)`, 2);
         else if(r === 'score' || r === 'scoreev'){ const sc = /^[1-5]$/.test(String(g.apprRating)) ? pdfFmt(g.apprRating / 5 * dw, 2) : '';
           v = (F.showScore ? `<b class="qd-c" id="${F.print ? '' : 'qpaKs_' + i}">${sc || (F.print ? '' : '—')}</b>` : '') + (r === 'scoreev' ? qdTa(F, F.E, a.e || '', `setQpaV(${i},null,'e',this.value)`, 2, 'Evidence') : ''); }
-        else v = ms ? '' : qdCell(docRow[docCol(ci)]);
+        else v = ms ? '' : qdCell(docRow[ci]);
         const center = ['no','weight','self','appr','score'].includes(r) ? ' class="qd-c"' : '';
         tr += `<td${sp}${center}>${v}</td>`; });
+      /* One status dropdown per KRA, spanning all of its measure rows. */
+      if(showIfRevised && j === 0){
+        const status = String(t.revisionStatus || '');
+        let revisionCell = `<select aria-label="If Revised for ${esc(k.n)}" onchange="setQpaRevisionStatus(${i},this.value)"><option value="" ${status === '' ? 'selected' : ''}>— Select —</option><option value="Completed" ${status === 'Completed' ? 'selected' : ''}>Completed</option><option value="Revised" ${status === 'Revised' ? 'selected' : ''}>Revised</option></select>`;
+        if(status === 'Completed') revisionCell += `<div class="qd-td"><span>New task</span>${qdTa(F, F.T, t.newTask || '', `setQpaNewTask(${i},this.value)`, 2, 'Enter new task')}</div>`;
+        tr += `<td${ms && nm > 1 ? ` rowspan="${nm}"` : ''}>${revisionCell}</td>`;
+      }
       body += tr + '</tr>';
     }
   });
@@ -2940,7 +2947,7 @@ function qdNext(rows, F){
     const tgt = k.m ? k.m.map((m, j) => `<div class="qpa-m"><span>${esc(m)}</span>${qdIn(F, F.E, (np.mt || [])[j] || '', `setQpaNP(${i},'mt',this.value,${j})`)}</div>`).join('')
                     : qdTa(F, F.E, np.t || '', `setQpaNP(${i},'t',this.value)`, 2);
     return `<tr class="pa-avoid"><td class="qd-lab">${i+1}. ${esc(k.n)}</td><td>${tgt}</td><td style="width:170px">${qdIn(F, F.E, np.d || '', `setQpaNP(${i},'d',this.value)`, '', 'date')}</td></tr>`; }).join('');
-  return (F.print ? '' : `<div class="note" style="margin:4px 0 6px">${F.E ? '<b>Required.</b> ' : ''}Filled by the employee in <b>Self Rating</b>. These targets open automatically as the <b>Quarterly Target</b> of the next quarter's appraisal when there are no earlier targets to carry.</div>`)
+  return (F.print ? '' : `<div class="note" style="margin:4px 0 6px">${F.E ? '<b>Required.</b> ' : ''}Filled by the employee in <b>Self Rating</b>. These targets open automatically as the <b>Quarterly Target</b> of the next quarter's appraisal.</div>`)
     + qdWrap(F, qdTblOpen(F) + qdHead(hdr) + '<tbody>' + body + '</tbody></table>');
 }
 function qdReco(rows, F){
@@ -2986,7 +2993,7 @@ function qpaDocHtml(o){
     if(F.print && pageBreak.includes(type) && out && !(type === 'guide' && sec === 'guide')) out += '</div><div class="pa-page pa-page2">';
     out += F.print ? `<div class="qd-sec"><div class="qd-h1">${esc(title)}</div>` : `<div class="section qd-sec"><div class="section-head"><h2>${esc(title)}</h2>${['mgr','reco'].includes(type) ? '<span class="weight-badge" style="border-color:#6D28D9;color:#6D28D9;background:#F1EBFD">Appraiser</span>' : ''}</div>`;
     open = true; };
-  if(F.T && state.qpaPrefilled && !F.print) out += `<div class="lock-note">✓ <div>Quarterly targets were filled from the ${state.quarter !== 'Q1' && (state.qpa.t || []).some(t => t && (t.p || (t.pm || []).some(Boolean))) ? 'targets of <b>' + esc(state.qpaPrefilled) + '</b>' : '<b>agreed priorities for the next quarter</b> saved in ' + esc(state.qpaPrefilled)}. Change them if needed, then submit.</div></div>`;
+  if(F.T && state.qpaPrefilled && !F.print) out += `<div class="lock-note">✓ <div>Quarterly targets were filled from the <b>agreed priorities for the next quarter</b> saved in ${esc(state.qpaPrefilled)}. Change them if needed, then submit.</div></div>`;
   /* title block */
   out += `<div class="${F.print ? 'qd-title' : 'section qd-title'}">${F.print ? `<img class="pa-logo" src="${PDF_LOGO}" alt="MEGA">` : ''}${doc.title.map((t, i) => `<div class="${i === doc.title.length - 1 ? 'qd-pos' : 'qd-tl'}">${esc(t)}</div>`).join('')}</div>`;
   doc.items.forEach((it, n) => {
@@ -3088,7 +3095,12 @@ function validateQpaTargets(){
   const cfg = qpaCfg(); if(!cfg) return 'Template not found.';
   for(let i = 0; i < cfg.kras.length; i++){ const k = cfg.kras[i], t = state.qpa.t[i] || {};
     const ok = k.m ? (t.mt || []).some(x => String(x || '').trim()) : String(t.t || '').trim();
-    if(!ok) return `KRA ${i+1} (${k.n}): enter the quarterly target.`; }
+    if(!ok) return `KRA ${i+1} (${k.n}): enter the quarterly target.`;
+    if(qpaHasIfRevised()){
+      if(!['Completed','Revised'].includes(String(t.revisionStatus || ''))) return `KRA ${i+1} (${k.n}): select Completed or Revised in the If Revised column.`;
+      if(t.revisionStatus === 'Completed' && !String(t.newTask || '').trim()) return `KRA ${i+1} (${k.n}): enter the new task because the previous task is marked Completed.`;
+    }
+  }
   return '';
 }
 async function submitQpaTargets(){
@@ -3189,42 +3201,33 @@ async function qpaPrefillPrev(token){
   try{
     const r = await call('qpa_prev', { quarter:pv.q, year:pv.y });
     if(token !== state.loadToken || state.phase !== 'targets' || !isQpa()) return;
-    const hasText = () => (state.qpa.t || []).some(t => t && (String(t.t || '').trim() || (t.mt || []).some(x => String(x || '').trim())));
-    /* Q2, Q3, Q4: carry the previous quarter's own targets, read from its saved appraisal */
-    if(state.quarter !== 'Q1'){
-      const old = await call('load', { quarter:pv.q, year:pv.y });
-      if(token !== state.loadToken || state.phase !== 'targets' || !isQpa()) return;
-      /* already carried (a draft being edited): leave the employee's changes alone */
-      if((state.qpa.t || []).some(t => t && (t.p || (t.pm || []).some(Boolean)))) return;
-      const prev = [];
-      (old.kras || []).forEach(kra => (kra.goals || []).forEach(goal => { const raw = String(goal.html || '');
-        const g = raw.startsWith('[QPA]') ? qpaJson(raw.slice(5)) : null;
-        if(g && Number.isInteger(g.k) && g.t && g.tpl === qpaCfg().key) prev[g.k] = g.t; }));
-      if(prev.some(x => x && (x.t || (x.mt || []).some(Boolean)))){
-        state.qpa.t = qpaCfg().kras.map((k, i) => { const x = prev[i] || {}, now = state.qpa.t[i] || {};
-          /* the previous quarter's target replaces whatever an older draft had; date and choice are kept */
-          const mt = (k.m || []).map((m, j) => (x.mt || [])[j] || (now.mt || [])[j] || '');
-          return { t:x.t || now.t || '', mt, d:now.d || '', rv:now.rv, mrv:now.mrv, p:x.t || '', pm:(x.mt || []).slice() }; });
-        state.qpaPrefilled = pv.q + ' ' + pv.y;
-        renderPage();
-        setStatus('✓ Targets carried from ' + state.qpaPrefilled + '. Check them and click Submit Targets.', true);
-        return;
-      }
-    }
-    /* Q1, or no previous targets: use the agreed priorities */
-    if(hasText()) return;
-    const d = qpaJson(r.qpa_data); let np = d && Array.isArray(d.np) ? d.np : [];
-    if(!np.some(x => x && (x.t || x.d || (x.mt || []).some(Boolean)))){
-      np = []; (r.descs || []).forEach(t => { const g = qpaJson(String(t || '').replace(/^\[QPA\]/, '')); if(g && Number.isInteger(g.k) && g.n) np[g.k] = g.n; });
-    }
-    if(!np.some(x => x && (x.t || x.d || (x.mt || []).some(Boolean)))){
-      if(state.quarter !== 'Q1') setStatus('No saved targets were found for ' + pv.q + ' ' + pv.y + '. Please enter the targets.', false);
-      return; }
-    state.qpa.t = qpaCfg().kras.map((k, i) => { const x = np[i] || {}; return { t:x.t || '', mt:(x.mt || []).slice(), d:x.d || '' }; });
+
+    /* Merge Review.QPA_Data with each KRA's [QPA] Goal Description copy by KRA index. */
+    const d = qpaJson(r.qpa_data);
+    const np = d && Array.isArray(d.np) ? d.np.slice() : [];
+    (r.descs || []).forEach(raw => {
+      const g = qpaJson(String(raw || '').replace(/^\[QPA\]/, ''));
+      if(!g || !Number.isInteger(g.k) || !g.n) return;
+      const n = g.n;
+      const hasN = String(n.t || '').trim() || String(n.d || '').trim() || (Array.isArray(n.mt) && n.mt.some(x => String(x || '').trim()));
+      if(hasN) np[g.k] = n;
+    });
+
+    const hasAny = np.some(x => x && (String(x.t || '').trim() || String(x.d || '').trim() || (Array.isArray(x.mt) && x.mt.some(v => String(v || '').trim()))));
+    if(!hasAny) return;
+    const typed = (state.qpa.t || []).some(t => t && (String(t.t || '').trim() || (t.mt || []).some(x => String(x || '').trim())));
+    if(typed) return;
+
+    state.qpa.t = qpaCfg().kras.map((k, i) => {
+      const x = np[i] || {};
+      return { t:x.t || '', mt:Array.isArray(x.mt) ? x.mt.slice() : [], d:x.d || '', revisionStatus:'', newTask:'' };
+    });
     state.qpaPrefilled = pv.q + ' ' + pv.y;
     renderPage();
-    setStatus('✓ Quarterly targets filled from the agreed priorities of ' + pv.q + ' ' + pv.y + '. Check them and click Submit Targets.', true);
-  }catch(e){ if(token === state.loadToken && state.quarter !== 'Q1') setStatus('Could not read the targets of ' + pv.q + ' ' + pv.y + ' (' + e.message + '). Reload the page to try again.', false); }
+    setStatus('✓ Quarterly targets filled from the agreed priorities for the next quarter saved in ' + pv.q + ' ' + pv.y + '. Check them and click Submit Targets.', true);
+  }catch(e){
+    setStatus('Could not load the previous quarter agreed priorities: ' + (e.message || 'Please retry.'), false);
+  }
 }
 
 /* ---- PDF: the same document, printed (landscape) ---- */
