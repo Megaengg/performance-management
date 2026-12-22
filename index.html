@@ -3189,20 +3189,22 @@ async function qpaPrefillPrev(token){
   try{
     const r = await call('qpa_prev', { quarter:pv.q, year:pv.y });
     if(token !== state.loadToken || state.phase !== 'targets' || !isQpa()) return;
-    const typed = (state.qpa.t || []).some(t => t && (String(t.t || '').trim() || (t.mt || []).some(x => String(x || '').trim())));
-    if(typed) return;
+    const hasText = () => (state.qpa.t || []).some(t => t && (String(t.t || '').trim() || (t.mt || []).some(x => String(x || '').trim())));
     /* Q2, Q3, Q4: carry the previous quarter's own targets, read from its saved appraisal */
     if(state.quarter !== 'Q1'){
       const old = await call('load', { quarter:pv.q, year:pv.y });
       if(token !== state.loadToken || state.phase !== 'targets' || !isQpa()) return;
-      if((state.qpa.t || []).some(t => t && (String(t.t || '').trim() || (t.mt || []).some(x => String(x || '').trim())))) return;
+      /* already carried (a draft being edited): leave the employee's changes alone */
+      if((state.qpa.t || []).some(t => t && (t.p || (t.pm || []).some(Boolean)))) return;
       const prev = [];
       (old.kras || []).forEach(kra => (kra.goals || []).forEach(goal => { const raw = String(goal.html || '');
         const g = raw.startsWith('[QPA]') ? qpaJson(raw.slice(5)) : null;
         if(g && Number.isInteger(g.k) && g.t && g.tpl === qpaCfg().key) prev[g.k] = g.t; }));
       if(prev.some(x => x && (x.t || (x.mt || []).some(Boolean)))){
-        state.qpa.t = qpaCfg().kras.map((k, i) => { const x = prev[i] || {}, now = state.qpa.t[i] || {};   // keep a date or choice already entered
-          return { t:x.t || '', mt:(x.mt || []).slice(), d:now.d || '', rv:now.rv, mrv:now.mrv, p:x.t || '', pm:(x.mt || []).slice() }; });
+        state.qpa.t = qpaCfg().kras.map((k, i) => { const x = prev[i] || {}, now = state.qpa.t[i] || {};
+          /* the previous quarter's target replaces whatever an older draft had; date and choice are kept */
+          const mt = (k.m || []).map((m, j) => (x.mt || [])[j] || (now.mt || [])[j] || '');
+          return { t:x.t || now.t || '', mt, d:now.d || '', rv:now.rv, mrv:now.mrv, p:x.t || '', pm:(x.mt || []).slice() }; });
         state.qpaPrefilled = pv.q + ' ' + pv.y;
         renderPage();
         setStatus('✓ Targets carried from ' + state.qpaPrefilled + '. Check them and click Submit Targets.', true);
@@ -3210,16 +3212,19 @@ async function qpaPrefillPrev(token){
       }
     }
     /* Q1, or no previous targets: use the agreed priorities */
+    if(hasText()) return;
     const d = qpaJson(r.qpa_data); let np = d && Array.isArray(d.np) ? d.np : [];
     if(!np.some(x => x && (x.t || x.d || (x.mt || []).some(Boolean)))){
       np = []; (r.descs || []).forEach(t => { const g = qpaJson(String(t || '').replace(/^\[QPA\]/, '')); if(g && Number.isInteger(g.k) && g.n) np[g.k] = g.n; });
     }
-    if(!np.some(x => x && (x.t || x.d || (x.mt || []).some(Boolean)))) return;
+    if(!np.some(x => x && (x.t || x.d || (x.mt || []).some(Boolean)))){
+      if(state.quarter !== 'Q1') setStatus('No saved targets were found for ' + pv.q + ' ' + pv.y + '. Please enter the targets.', false);
+      return; }
     state.qpa.t = qpaCfg().kras.map((k, i) => { const x = np[i] || {}; return { t:x.t || '', mt:(x.mt || []).slice(), d:x.d || '' }; });
     state.qpaPrefilled = pv.q + ' ' + pv.y;
     renderPage();
     setStatus('✓ Quarterly targets filled from the agreed priorities of ' + pv.q + ' ' + pv.y + '. Check them and click Submit Targets.', true);
-  }catch(e){}
+  }catch(e){ if(token === state.loadToken && state.quarter !== 'Q1') setStatus('Could not read the targets of ' + pv.q + ' ' + pv.y + ' (' + e.message + '). Reload the page to try again.', false); }
 }
 
 /* ---- PDF: the same document, printed (landscape) ---- */
