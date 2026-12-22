@@ -2842,7 +2842,10 @@ function qdKra(rows, F){
       const jj = ms ? j : null; let tr = '<tr class="pa-avoid">';
       roles.forEach((r, ci) => { if(!vis[ci]) return;
         const span = ms && nm > 1 ? ` rowspan="${nm}"` : '';
-        const once = ['no','name','weight','self','appr','remark','score','scoreev','ifrevised'].includes(r) || (r === 'static' && ms);
+        /* In Self Rating, a Completed KRA has one current-quarter task for the whole KRA.
+           Render it once in the Quarterly Target column spanning all measure rows. */
+        const completedTaskForSelf = !F.T && r === 'target' && t.revisionStatus === 'Completed';
+        const once = ['no','name','weight','self','appr','remark','score','scoreev','ifrevised'].includes(r) || (r === 'static' && ms) || completedTaskForSelf;
         if(once && j > 0) return;
         const sp = once ? span : '';
         let v = '';
@@ -2850,8 +2853,15 @@ function qdKra(rows, F){
         else if(r === 'name') v = labels[i] ? qdCell(labels[i]) : `<b>${esc(k.n)}</b>`;
         else if(r === 'measure') v = ms ? esc(ms[j]) : qdCell(docRow[ci]) || esc(k.h || '');
         else if(r === 'weight') v = `<b>${pdfFmt(dw, 2)}</b>`;
-        else if(r === 'target') v = (ms ? qdImportedIn(F, (t.mt || [])[j] || '', `setQpaMT(${i},${j},this.value)`) : qdImportedTa(F, t.t || '', `setQpaT(${i},this.value)`, 2))
-          + (j === nm - 1 ? `<div class="qd-td"><span>Target date</span>${qdImportedIn(F, t.d || '', `setQpaTD(${i},this.value)`, '', 'date')}</div>` : '');
+        else if(r === 'target'){
+          if(completedTaskForSelf){
+            v = `<div class="qd-val qd-pre"><b>New quarterly task:</b> ${esc(t.newTask || '')}</div>`
+              + `<div class="qd-td"><span>Target date</span><span class="qd-val">${esc(t.d || '—')}</span></div>`;
+          }else{
+            v = (ms ? qdImportedIn(F, (t.mt || [])[j] || '', `setQpaMT(${i},${j},this.value)`) : qdImportedTa(F, t.t || '', `setQpaT(${i},this.value)`, 2))
+              + (j === nm - 1 ? `<div class="qd-td"><span>Target date</span>${qdImportedIn(F, t.d || '', `setQpaTD(${i},this.value)`, '', 'date')}</div>` : '');
+          }
+        }
         else if(r === 'actual') v = ms ? qdIn(F, F.E, (a.ma || [])[j] || '', `setQpaMA(${i},${j},this.value)`) : qdTa(F, F.E, a.a || '', `setQpaA(${i},this.value)`, 2);
         else if(r === 'variance') v = ms ? qdIn(F, F.E, (a.mv || [])[j] || '', `setQpaV(${i},${j},'v',this.value)`) : qdTa(F, F.E, a.v || '', `setQpaV(${i},null,'v',this.value)`, 2);
         else if(r === 'evidence') v = ms ? qdIn(F, F.E, (a.me || [])[j] || '', `setQpaV(${i},${j},'e',this.value)`) : qdTa(F, F.E, a.e || '', `setQpaV(${i},null,'e',this.value)`, 2);
@@ -3894,4 +3904,3 @@ window.addEventListener('beforeunload', e => { saveDraft(); if(state.busy){ e.pr
 </script>
 </body>
 </html>
-
