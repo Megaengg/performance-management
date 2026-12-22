@@ -1193,8 +1193,19 @@ async function loadPeriod(){
     if(state.mode === 'admin' && !r.final_done && state.final.payout === '' && r.mgr_done){ const c0 = hodCalc(); if(varSetupOk()) state.final.payout = String(c0.payout); }
     state.legacyPaf = currentTemplate() === 'qpa' && state.kras.some(k => (k.goals || []).some(g => String(g.raw || '').startsWith('[PAF]')));
     if(isQpa()){
-      if(state.phase === 'targets'){ if(!restoreDraft() || !state.kras.length || !state.kras.every(k => k.qi !== undefined)){ initQpa(); qpaPrefillPrev(token); } }
-      else { readQpaFromServer(rv); if(state.phase === 'rating' && state.mode !== 'view') restoreDraft(); }
+      if(state.phase === 'targets'){
+        const qpaDraftRestored = restoreDraft();
+        if(!qpaDraftRestored || !state.kras.length || !state.kras.every(k => k.qi !== undefined)){
+          initQpa();
+        }
+        /* Always check Zoho for the previous quarter's agreed-next-quarter plan.
+           qpaPrefillPrev will preserve any non-empty local draft values. */
+        qpaPrefillPrev(token);
+      }
+      else {
+        readQpaFromServer(rv);
+        if(state.phase === 'rating' && state.mode !== 'view') restoreDraft();
+      }
     }
     else if(isLeader()){
       await loadPlanQuestions();
@@ -2753,6 +2764,16 @@ function setQpaV(i, j, f, v){ const o = qo(state.qpa.a, i); if(j === null) o[f] 
 /* ---------- helpers ---------- */
 function qdIn(F, edit, v, on, ph, type){ if(F.print || !edit) return `<span class="qd-val">${esc(v) || (F.print ? '' : '—')}</span>`; return `<input ${type ? `type="${type}"` : ''} value="${esc(v)}" maxlength="500" ${ph ? `placeholder="${esc(ph)}"` : ''} onchange="${on}">`; }
 function qdTa(F, edit, v, on, rows, ph){ if(F.print || !edit) return `<div class="qd-val qd-pre">${esc(v) || (F.print ? '' : '—')}</div>`; return `<textarea maxlength="3000" rows="${rows || 2}" ${ph ? `placeholder="${esc(ph)}"` : ''} onchange="${on}">${esc(v)}</textarea>`; }
+/* Imported targets are read-only in the receiving quarter. The employee can still
+   choose Completed/Revised and enter a genuinely new task in the separate field. */
+function qdImportedIn(F, v, on, ph, type){
+  if(F.T && state.qpaPrefilled) return `<span class="qd-val">${esc(v) || '—'}</span>`;
+  return qdIn(F, F.T, v, on, ph, type);
+}
+function qdImportedTa(F, v, on, rows, ph){
+  if(F.T && state.qpaPrefilled) return `<div class="qd-val qd-pre">${esc(v) || '—'}</div>`;
+  return qdTa(F, F.T, v, on, rows, ph);
+}
 function qdSel(F, edit, v, on){ if(F.print || !edit) return `<span class="qd-val qd-c"><b>${esc(v) || (F.print ? '' : '—')}</b></span>`; return qSel(v, on); }
 function qdWrap(F, html){ return F.print ? html : `<div style="overflow-x:auto">${html}</div>`; }
 function qdTblOpen(F){ return `<table class="${F.print ? 'pa-grid' : 'paf-table'} qd-t">`; }
@@ -2829,8 +2850,8 @@ function qdKra(rows, F){
         else if(r === 'name') v = labels[i] ? qdCell(labels[i]) : `<b>${esc(k.n)}</b>`;
         else if(r === 'measure') v = ms ? esc(ms[j]) : qdCell(docRow[ci]) || esc(k.h || '');
         else if(r === 'weight') v = `<b>${pdfFmt(dw, 2)}</b>`;
-        else if(r === 'target') v = (ms ? qdIn(F, F.T, (t.mt || [])[j] || '', `setQpaMT(${i},${j},this.value)`) : qdTa(F, F.T, t.t || '', `setQpaT(${i},this.value)`, 2))
-          + (j === nm - 1 ? `<div class="qd-td"><span>Target date</span>${qdIn(F, F.T, t.d || '', `setQpaTD(${i},this.value)`, '', 'date')}</div>` : '');
+        else if(r === 'target') v = (ms ? qdImportedIn(F, (t.mt || [])[j] || '', `setQpaMT(${i},${j},this.value)`) : qdImportedTa(F, t.t || '', `setQpaT(${i},this.value)`, 2))
+          + (j === nm - 1 ? `<div class="qd-td"><span>Target date</span>${qdImportedIn(F, t.d || '', `setQpaTD(${i},this.value)`, '', 'date')}</div>` : '');
         else if(r === 'actual') v = ms ? qdIn(F, F.E, (a.ma || [])[j] || '', `setQpaMA(${i},${j},this.value)`) : qdTa(F, F.E, a.a || '', `setQpaA(${i},this.value)`, 2);
         else if(r === 'variance') v = ms ? qdIn(F, F.E, (a.mv || [])[j] || '', `setQpaV(${i},${j},'v',this.value)`) : qdTa(F, F.E, a.v || '', `setQpaV(${i},null,'v',this.value)`, 2);
         else if(r === 'evidence') v = ms ? qdIn(F, F.E, (a.me || [])[j] || '', `setQpaV(${i},${j},'e',this.value)`) : qdTa(F, F.E, a.e || '', `setQpaV(${i},null,'e',this.value)`, 2);
@@ -2996,7 +3017,7 @@ function qpaDocHtml(o){
     if(F.print && pageBreak.includes(type) && out && !(type === 'guide' && sec === 'guide')) out += '</div><div class="pa-page pa-page2">';
     out += F.print ? `<div class="qd-sec"><div class="qd-h1">${esc(title)}</div>` : `<div class="section qd-sec"><div class="section-head"><h2>${esc(title)}</h2>${['mgr','reco'].includes(type) ? '<span class="weight-badge" style="border-color:#6D28D9;color:#6D28D9;background:#F1EBFD">Appraiser</span>' : ''}</div>`;
     open = true; };
-  if(F.T && state.qpaPrefilled && !F.print) out += `<div class="lock-note">✓ <div>Quarterly targets were filled from the <b>agreed priorities for the next quarter</b> saved in ${esc(state.qpaPrefilled)}. Change them if needed, then submit.</div></div>`;
+  if(F.T && state.qpaPrefilled && !F.print) out += `<div class="lock-note">✓ <div>Quarterly targets and target dates were loaded from the <b>agreed priorities for the next quarter</b> saved in ${esc(state.qpaPrefilled)}. Imported values are read-only. Use the If Revised dropdown to record completion or revision.</div></div>`;
   /* title block */
   out += `<div class="${F.print ? 'qd-title' : 'section qd-title'}">${F.print ? `<img class="pa-logo" src="${PDF_LOGO}" alt="MEGA">` : ''}${doc.title.map((t, i) => `<div class="${i === doc.title.length - 1 ? 'qd-pos' : 'qd-tl'}">${esc(t)}</div>`).join('')}</div>`;
   doc.items.forEach((it, n) => {
@@ -3205,68 +3226,62 @@ async function qpaPrefillPrev(token){
     const r = await call('qpa_prev', { quarter:pv.q, year:pv.y });
     if(token !== state.loadToken || state.phase !== 'targets' || !isQpa()) return;
 
-    /*
-      Only copy the previous quarter's "Agreed priorities for the next quarter"
-      (np) into this quarter's targets. Never copy the previous quarter's own
-      current targets (t), actuals, or ratings.
-      Review.QPA_Data is the primary source. [QPA] Goal Description copies are
-      used only to fill KRA indexes missing from Review.QPA_Data.
-    */
-    const d = qpaJson(r.qpa_data);
-    const reviewNp = d && Array.isArray(d.np) ? d.np : [];
-    const np = qpaCfg().kras.map((k, i) => {
+    const cfg = qpaCfg();
+    const review = qpaJson(r.qpa_data);
+    const reviewNp = review && Array.isArray(review.np) ? review.np : [];
+    const np = cfg.kras.map((k, i) => {
       const x = reviewNp[i] && typeof reviewNp[i] === 'object' ? reviewNp[i] : {};
-      return {
-        t: String(x.t || ''),
-        mt: Array.isArray(x.mt) ? x.mt.slice() : [],
-        d: String(x.d || '')
-      };
+      return { t:String(x.t || ''), mt:Array.isArray(x.mt) ? x.mt.slice() : [], d:String(x.d || '') };
     });
+    const hasPlan = x => !!(x && (
+      String(x.t || '').trim() ||
+      (Array.isArray(x.mt) && x.mt.some(v => String(v || '').trim())) ||
+      String(x.d || '').trim()
+    ));
 
-    const hasNextQuarterData = x =>
-      !!(x && (String(x.t || '').trim() ||
-        (Array.isArray(x.mt) && x.mt.some(v => String(v || '').trim())) ||
-        String(x.d || '').trim()));
-
-    (r.descs || []).forEach(raw => {
-      const g = qpaJson(String(raw || '').replace(/^\[QPA\]/, ''));
+    /* Each [QPA] Goal Description belongs to a specific KRA and stores d.n:
+       the employee's agreed priorities for the NEXT quarter. Prefer this per-KRA
+       copy; use Review.QPA_Data only where that KRA copy is unavailable. */
+    const descs = Array.isArray(r.descs) ? r.descs : [];
+    descs.forEach(raw => {
+      const rawText = String(raw || '');
+      if(!rawText.startsWith('[QPA]')) return;
+      const g = qpaJson(rawText.slice(5));
       if(!g || !Number.isInteger(Number(g.k)) || !g.n) return;
       const i = Number(g.k);
       if(i < 0 || i >= np.length) return;
-      /* Do not overwrite the newer, authoritative Review data with an older copy. */
-      if(!hasNextQuarterData(np[i])){
-        const n = g.n;
-        np[i] = {
-          t: String(n.t || ''),
-          mt: Array.isArray(n.mt) ? n.mt.slice() : [],
-          d: String(n.d || '')
-        };
-      }
+      const n = g.n;
+      const candidate = {
+        t:String(n.t || ''),
+        mt:Array.isArray(n.mt) ? n.mt.slice() : [],
+        d:String(n.d || '')
+      };
+      if(hasPlan(candidate)) np[i] = candidate;
     });
 
-    if(!np.some(hasNextQuarterData)) return;
+    if(!np.some(hasPlan)) {
+      setStatus('No agreed next-quarter priorities were found in ' + pv.q + ' ' + pv.y + '. Check that the previous quarter Self Rating was submitted and saved.', false);
+      return;
+    }
 
-    const typed = (state.qpa.t || []).some(t => t &&
-      (String(t.t || '').trim() ||
-       (Array.isArray(t.mt) && t.mt.some(x => String(x || '').trim())) ||
-       String(t.newTask || '').trim()));
-    if(typed) return;
-
-    state.qpa.t = qpaCfg().kras.map((k, i) => {
+    /* Zoho's previous-quarter agreed plan is authoritative for imported targets.
+       Replace any old browser-cached target/date values, but preserve the new
+       quarter's If Revised choice and its separately entered new task. */
+    const priorLocal = state.qpa.t || [];
+    state.qpa.t = cfg.kras.map((k, i) => {
       const x = np[i] || {};
+      const local = priorLocal[i] || {};
       return {
-        t: String(x.t || ''),
-        mt: Array.isArray(x.mt) ? x.mt.slice() : [],
-        /* This date is specifically the date saved in the prior quarter's
-           agreed-next-quarter section, not the prior quarter's target date. */
-        d: String(x.d || ''),
-        revisionStatus: '',
-        newTask: ''
+        t:String(x.t || ''),
+        mt:Array.isArray(x.mt) ? x.mt.slice() : [],
+        d:String(x.d || ''),
+        revisionStatus:String(local.revisionStatus || ''),
+        newTask:String(local.newTask || '')
       };
     });
     state.qpaPrefilled = pv.q + ' ' + pv.y;
     renderPage();
-    setStatus('✓ Loaded the agreed next-quarter priorities from ' + pv.q + ' ' + pv.y + '. Please review them before submitting targets.', true);
+    setStatus('✓ Loaded the agreed next-quarter priorities and dates from ' + pv.q + ' ' + pv.y + '. Imported targets and dates are read-only.', true);
   }catch(e){
     setStatus('Could not load the agreed next-quarter priorities from ' + pv.q + ' ' + pv.y + ': ' + (e.message || 'Please retry.'), false);
   }
@@ -3879,3 +3894,4 @@ window.addEventListener('beforeunload', e => { saveDraft(); if(state.busy){ e.pr
 </script>
 </body>
 </html>
+
