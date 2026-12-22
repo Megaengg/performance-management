@@ -1193,7 +1193,7 @@ async function loadPeriod(){
     if(state.mode === 'admin' && !r.final_done && state.final.payout === '' && r.mgr_done){ const c0 = hodCalc(); if(varSetupOk()) state.final.payout = String(c0.payout); }
     state.legacyPaf = currentTemplate() === 'qpa' && state.kras.some(k => (k.goals || []).some(g => String(g.raw || '').startsWith('[PAF]')));
     if(isQpa()){
-      if(state.phase === 'targets'){ if(!restoreDraft() || !state.kras.length || !state.kras.every(k => k.qi !== undefined)){ initQpa(); qpaPrefillPrev(token); } }
+      if(state.phase === 'targets'){ if(!restoreDraft() || !state.kras.length || !state.kras.every(k => k.qi !== undefined)){ initQpa(); qpaPrefillPrev(token); } else if(state.quarter !== 'Q1') qpaPrefillPrev(token); }
       else { readQpaFromServer(rv); if(state.phase === 'rating' && state.mode !== 'view') restoreDraft(); }
     }
     else if(isLeader()){
@@ -2645,8 +2645,8 @@ function readQpaFromServer(rv){
 function qKra(qi){ return state.kras.find(k => k.qi === qi); }
 const QPA_REVISED = ['Completed', 'Revised'];
 function qdRevised(F, v, on){
-  if(F.print || !F.T) return `<span class="qd-val">${esc(v) || (F.print ? '' : '—')}</span>`;
-  return `<select onchange="${on}"><option value="">— Select —</option>${QPA_REVISED.map(o => `<option ${v === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
+  if(F.print || !F.T) return `<span class="qd-val">${esc(v)}</span>`;
+  return `<select onchange="${on}"><option value=""></option>${QPA_REVISED.map(o => `<option ${v === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
 }
 function setQpaRv(i, j, v){ const o = qo(state.qpa.t, i); if(j === null) o.rv = v; else { o.mrv = o.mrv || []; o.mrv[j] = v; } markUnsaved(); }
 function qGoal(qi){ const k = qKra(qi); return k && k.goals && k.goals[0]; }
@@ -2940,7 +2940,7 @@ function qdNext(rows, F){
     const tgt = k.m ? k.m.map((m, j) => `<div class="qpa-m"><span>${esc(m)}</span>${qdIn(F, F.E, (np.mt || [])[j] || '', `setQpaNP(${i},'mt',this.value,${j})`)}</div>`).join('')
                     : qdTa(F, F.E, np.t || '', `setQpaNP(${i},'t',this.value)`, 2);
     return `<tr class="pa-avoid"><td class="qd-lab">${i+1}. ${esc(k.n)}</td><td>${tgt}</td><td style="width:170px">${qdIn(F, F.E, np.d || '', `setQpaNP(${i},'d',this.value)`, '', 'date')}</td></tr>`; }).join('');
-  return (F.print ? '' : `<div class="note" style="margin:4px 0 6px">${F.E ? '<b>Required.</b> ' : ''}Filled by the employee in <b>Self Rating</b>. These fill the next quarter's <b>Quarterly Target</b> only for Q1, or when there are no earlier targets to carry.</div>`)
+  return (F.print ? '' : `<div class="note" style="margin:4px 0 6px">${F.E ? '<b>Required.</b> ' : ''}Filled by the employee in <b>Self Rating</b>. These targets open automatically as the <b>Quarterly Target</b> of the next quarter's appraisal when there are no earlier targets to carry.</div>`)
     + qdWrap(F, qdTblOpen(F) + qdHead(hdr) + '<tbody>' + body + '</tbody></table>');
 }
 function qdReco(rows, F){
@@ -2986,7 +2986,7 @@ function qpaDocHtml(o){
     if(F.print && pageBreak.includes(type) && out && !(type === 'guide' && sec === 'guide')) out += '</div><div class="pa-page pa-page2">';
     out += F.print ? `<div class="qd-sec"><div class="qd-h1">${esc(title)}</div>` : `<div class="section qd-sec"><div class="section-head"><h2>${esc(title)}</h2>${['mgr','reco'].includes(type) ? '<span class="weight-badge" style="border-color:#6D28D9;color:#6D28D9;background:#F1EBFD">Appraiser</span>' : ''}</div>`;
     open = true; };
-  if(F.T && state.qpaPrefilled && !F.print) out += `<div class="lock-note">✓ <div>Quarterly targets were filled from <b>${esc(state.qpaPrefilled)}</b>. Change them if needed, then submit.</div></div>`;
+  if(F.T && state.qpaPrefilled && !F.print) out += `<div class="lock-note">✓ <div>Quarterly targets were filled from the ${state.quarter !== 'Q1' && (state.qpa.t || []).some(t => t && (t.p || (t.pm || []).some(Boolean))) ? 'targets of <b>' + esc(state.qpaPrefilled) + '</b>' : '<b>agreed priorities for the next quarter</b> saved in ' + esc(state.qpaPrefilled)}. Change them if needed, then submit.</div></div>`;
   /* title block */
   out += `<div class="${F.print ? 'qd-title' : 'section qd-title'}">${F.print ? `<img class="pa-logo" src="${PDF_LOGO}" alt="MEGA">` : ''}${doc.title.map((t, i) => `<div class="${i === doc.title.length - 1 ? 'qd-pos' : 'qd-tl'}">${esc(t)}</div>`).join('')}</div>`;
   doc.items.forEach((it, n) => {
@@ -3088,12 +3088,7 @@ function validateQpaTargets(){
   const cfg = qpaCfg(); if(!cfg) return 'Template not found.';
   for(let i = 0; i < cfg.kras.length; i++){ const k = cfg.kras[i], t = state.qpa.t[i] || {};
     const ok = k.m ? (t.mt || []).some(x => String(x || '').trim()) : String(t.t || '').trim();
-    if(!ok) return `KRA ${i+1} (${k.n}): enter the quarterly target.`;
-    if(state.quarter !== 'Q1'){
-      /* required only for targets that were carried from the previous quarter */
-      const missing = k.m ? k.m.some((m, j) => (t.pm || [])[j] && !(t.mrv || [])[j]) : t.p && !t.rv;
-      if(missing) return `KRA ${i+1} (${k.n}): select Completed or Revised in "If Revised".`;
-    } }
+    if(!ok) return `KRA ${i+1} (${k.n}): enter the quarterly target.`; }
   return '';
 }
 async function submitQpaTargets(){
@@ -3196,17 +3191,21 @@ async function qpaPrefillPrev(token){
     if(token !== state.loadToken || state.phase !== 'targets' || !isQpa()) return;
     const typed = (state.qpa.t || []).some(t => t && (String(t.t || '').trim() || (t.mt || []).some(x => String(x || '').trim())));
     if(typed) return;
-    /* Q2, Q3, Q4: carry the previous quarter's own targets */
+    /* Q2, Q3, Q4: carry the previous quarter's own targets, read from its saved appraisal */
     if(state.quarter !== 'Q1'){
+      const old = await call('load', { quarter:pv.q, year:pv.y });
+      if(token !== state.loadToken || state.phase !== 'targets' || !isQpa()) return;
+      if((state.qpa.t || []).some(t => t && (String(t.t || '').trim() || (t.mt || []).some(x => String(x || '').trim())))) return;
       const prev = [];
-      (r.descs || []).forEach(s => { const g = qpaJson(String(s || '').replace(/^\[QPA\]/, ''));
-        if(g && Number.isInteger(g.k) && g.t && g.tpl === qpaCfg().key) prev[g.k] = g.t; });
+      (old.kras || []).forEach(kra => (kra.goals || []).forEach(goal => { const raw = String(goal.html || '');
+        const g = raw.startsWith('[QPA]') ? qpaJson(raw.slice(5)) : null;
+        if(g && Number.isInteger(g.k) && g.t && g.tpl === qpaCfg().key) prev[g.k] = g.t; }));
       if(prev.some(x => x && (x.t || (x.mt || []).some(Boolean)))){
-        state.qpa.t = qpaCfg().kras.map((k, i) => { const x = prev[i] || {};
-          return { t:x.t || '', mt:(x.mt || []).slice(), d:'', p:x.t || '', pm:(x.mt || []).slice() }; });
+        state.qpa.t = qpaCfg().kras.map((k, i) => { const x = prev[i] || {}, now = state.qpa.t[i] || {};   // keep a date or choice already entered
+          return { t:x.t || '', mt:(x.mt || []).slice(), d:now.d || '', rv:now.rv, mrv:now.mrv, p:x.t || '', pm:(x.mt || []).slice() }; });
         state.qpaPrefilled = pv.q + ' ' + pv.y;
         renderPage();
-        setStatus('✓ Targets carried from ' + state.qpaPrefilled + '. Select Completed or Revised for each, then click Submit Targets.', true);
+        setStatus('✓ Targets carried from ' + state.qpaPrefilled + '. Check them and click Submit Targets.', true);
         return;
       }
     }
