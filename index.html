@@ -2805,7 +2805,10 @@ function qdKra(rows, F){
   /* Q2-Q4 only: one completion/revision status cell per KRA. Q1 remains unchanged. */
   const showIfRevised = !!F.T && qpaHasIfRevised();
   if(showIfRevised) hdr.push('If Revised');
-  const vis = roles.map(r => F.T ? ['no','name','measure','weight','target','static','ifrevised'].includes(r) : ((r !== 'score') || F.showScore));
+  const vis = roles.map(r => F.T ? ['no','name','measure','weight','target','static'].includes(r) : ((r !== 'score') || F.showScore));
+  /* The extra header is appended above, so its visibility must be appended too.
+     This keeps the If Revised heading aligned with the one-per-KRA body cell. */
+  if(showIfRevised) vis.push(true);
   const ni = roles.indexOf('name');
   const labels = rows.slice(1).filter(r => qdT(r[ni])).map(r => r[ni]);
   const docRows = rows.slice(1);
@@ -3202,31 +3205,70 @@ async function qpaPrefillPrev(token){
     const r = await call('qpa_prev', { quarter:pv.q, year:pv.y });
     if(token !== state.loadToken || state.phase !== 'targets' || !isQpa()) return;
 
-    /* Merge Review.QPA_Data with each KRA's [QPA] Goal Description copy by KRA index. */
+    /*
+      Only copy the previous quarter's "Agreed priorities for the next quarter"
+      (np) into this quarter's targets. Never copy the previous quarter's own
+      current targets (t), actuals, or ratings.
+      Review.QPA_Data is the primary source. [QPA] Goal Description copies are
+      used only to fill KRA indexes missing from Review.QPA_Data.
+    */
     const d = qpaJson(r.qpa_data);
-    const np = d && Array.isArray(d.np) ? d.np.slice() : [];
-    (r.descs || []).forEach(raw => {
-      const g = qpaJson(String(raw || '').replace(/^\[QPA\]/, ''));
-      if(!g || !Number.isInteger(g.k) || !g.n) return;
-      const n = g.n;
-      const hasN = String(n.t || '').trim() || String(n.d || '').trim() || (Array.isArray(n.mt) && n.mt.some(x => String(x || '').trim()));
-      if(hasN) np[g.k] = n;
+    const reviewNp = d && Array.isArray(d.np) ? d.np : [];
+    const np = qpaCfg().kras.map((k, i) => {
+      const x = reviewNp[i] && typeof reviewNp[i] === 'object' ? reviewNp[i] : {};
+      return {
+        t: String(x.t || ''),
+        mt: Array.isArray(x.mt) ? x.mt.slice() : [],
+        d: String(x.d || '')
+      };
     });
 
-    const hasAny = np.some(x => x && (String(x.t || '').trim() || String(x.d || '').trim() || (Array.isArray(x.mt) && x.mt.some(v => String(v || '').trim()))));
-    if(!hasAny) return;
-    const typed = (state.qpa.t || []).some(t => t && (String(t.t || '').trim() || (t.mt || []).some(x => String(x || '').trim())));
+    const hasNextQuarterData = x =>
+      !!(x && (String(x.t || '').trim() ||
+        (Array.isArray(x.mt) && x.mt.some(v => String(v || '').trim())) ||
+        String(x.d || '').trim()));
+
+    (r.descs || []).forEach(raw => {
+      const g = qpaJson(String(raw || '').replace(/^\[QPA\]/, ''));
+      if(!g || !Number.isInteger(Number(g.k)) || !g.n) return;
+      const i = Number(g.k);
+      if(i < 0 || i >= np.length) return;
+      /* Do not overwrite the newer, authoritative Review data with an older copy. */
+      if(!hasNextQuarterData(np[i])){
+        const n = g.n;
+        np[i] = {
+          t: String(n.t || ''),
+          mt: Array.isArray(n.mt) ? n.mt.slice() : [],
+          d: String(n.d || '')
+        };
+      }
+    });
+
+    if(!np.some(hasNextQuarterData)) return;
+
+    const typed = (state.qpa.t || []).some(t => t &&
+      (String(t.t || '').trim() ||
+       (Array.isArray(t.mt) && t.mt.some(x => String(x || '').trim())) ||
+       String(t.newTask || '').trim()));
     if(typed) return;
 
     state.qpa.t = qpaCfg().kras.map((k, i) => {
       const x = np[i] || {};
-      return { t:x.t || '', mt:Array.isArray(x.mt) ? x.mt.slice() : [], d:x.d || '', revisionStatus:'', newTask:'' };
+      return {
+        t: String(x.t || ''),
+        mt: Array.isArray(x.mt) ? x.mt.slice() : [],
+        /* This date is specifically the date saved in the prior quarter's
+           agreed-next-quarter section, not the prior quarter's target date. */
+        d: String(x.d || ''),
+        revisionStatus: '',
+        newTask: ''
+      };
     });
     state.qpaPrefilled = pv.q + ' ' + pv.y;
     renderPage();
-    setStatus('✓ Quarterly targets filled from the agreed priorities for the next quarter saved in ' + pv.q + ' ' + pv.y + '. Check them and click Submit Targets.', true);
+    setStatus('✓ Loaded the agreed next-quarter priorities from ' + pv.q + ' ' + pv.y + '. Please review them before submitting targets.', true);
   }catch(e){
-    setStatus('Could not load the previous quarter agreed priorities: ' + (e.message || 'Please retry.'), false);
+    setStatus('Could not load the agreed next-quarter priorities from ' + pv.q + ' ' + pv.y + ': ' + (e.message || 'Please retry.'), false);
   }
 }
 
