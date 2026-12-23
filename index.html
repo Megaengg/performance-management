@@ -1758,6 +1758,28 @@ function refreshManagerQuarterTable(){
   const holder = document.createElement('div'); holder.innerHTML = managerQuarterTable();
   old.replaceWith(holder.firstElementChild);
 }
+
+/* Call this right after mgr_save succeeds so the screen self-updates immediately */
+function applyMgrSavedState(res, payload){
+  const mScore = computeMgrScores();
+  state.mgrDone = true;
+  state.reviewStatus = (res && res.review_status) || 'Manager Rated';
+  state.managerScore = (res && res.manager_score !== undefined && res.manager_score !== '') ? String(res.manager_score) : String(mScore.total);
+  if(payload && Array.isArray(payload.goals)){
+    const gMap = new Map(payload.goals.map(x => [String(x.id), String(x.appraiser_rating || '')]));
+    state.kras.forEach(k => (k.goals || []).forEach(g => { if(gMap.has(String(g.recId))) g.apprRating = gMap.get(String(g.recId)); }));
+  }
+  if(payload && Array.isArray(payload.attributes)){
+    const aMap = new Map(payload.attributes.map(x => [String(x.id), String(x.appraiser_rating || '')]));
+    state.attributes.forEach(a => { if(aMap.has(String(a.recId))) a.apprRating = aMap.get(String(a.recId)); });
+  }
+  if(payload && payload.manager_remark !== undefined) state.managerRemark = payload.manager_remark;
+  if(payload && payload.comments !== undefined) state.texts.comments = payload.comments;
+  paCacheClear();
+  renderPage();
+  setStatus('✅ Manager rating submitted (' + fmt(mScore.total) + '%). Status: ' + state.reviewStatus + '.', true);
+}
+
 function renderScores(){
   refreshPafSummary(); refreshQpaScore();
   const el = document.getElementById('scoreBar'); if(!el) return;
