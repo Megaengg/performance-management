@@ -1127,7 +1127,7 @@ function changeYear(){ if(state.busy){ document.getElementById('yearSelect').val
    A quarter opens at once from this browser tab's copy, and is checked against Zoho in the background.
    If Zoho has newer data (and nothing was typed yet) the page refreshes itself. Any save clears the copy. */
 const PA_CACHE = 'mega_pa_cache::';
-function paCacheKey(act, payload){ return PA_CACHE + [state.auth ? state.auth.email : '', act, payload.target || '', payload.quarter, payload.year].join('|'); }
+function paCacheKey(act, payload){ return PA_CACHE + [state.auth ? state.auth.email : '', currentTemplate() || 'unknown-template', act, payload.target || '', payload.quarter, payload.year].join('|'); }
 function paCacheGet(k){ try{ const x = JSON.parse(sessionStorage.getItem(k) || 'null'); return x && (Date.now() - x.t) < 30 * 60000 ? x.r : null; }catch(e){ return null; } }
 function paCachePut(k, r){ try{ sessionStorage.setItem(k, JSON.stringify({ t:Date.now(), r })); }catch(e){ paCacheClear(); } }
 function paCacheClear(){ try{ Object.keys(sessionStorage).filter(k => k.startsWith(PA_CACHE)).forEach(k => sessionStorage.removeItem(k)); }catch(e){} }
@@ -3276,7 +3276,24 @@ async function qpaPrefillPrev(token){
     });
 
     if(!np.some(hasPlan)) {
-      setStatus('No agreed next-quarter priorities were found in ' + pv.q + ' ' + pv.y + '. Check that the previous quarter Self Rating was submitted and saved.', false);
+      /* No previous-quarter data exists on the server. Do not leave imported
+         targets from an older browser draft visible in this quarter.
+         Preserve only this quarter's revision/new-task controls. */
+      const priorLocal = state.qpa.t || [];
+      state.qpa.t = cfg.kras.map((k, i) => {
+        const local = priorLocal[i] || {};
+        return {
+          t:'',
+          mt:[],
+          d:'',
+          revisionStatus:String(local.revisionStatus || ''),
+          newTask:String(local.newTask || ''),
+          newTaskDate:String(local.newTaskDate || '')
+        };
+      });
+      state.qpaPrefilled = '';
+      renderPage();
+      setStatus('No agreed next-quarter priorities were found in ' + pv.q + ' ' + pv.y + '. Previous-quarter targets have not been carried forward.', false);
       return;
     }
 
@@ -3309,7 +3326,7 @@ function qpaPdfModel(base){ return Object.assign(base, { template:'qpa' }); }
 
 /* ======================= STATUS / DRAFT ======================= */
 function setStatus(msg, ok){ const s = document.getElementById('statusText'); s.textContent = msg; s.classList.remove('ok','bad'); if(ok===true) s.classList.add('ok'); if(ok===false) s.classList.add('bad'); }
-function draftKey(){ return `mega_pa3::${state.me ? state.me.email : ''}::${state.quarter}::${state.year}::${state.phase}`; }
+function draftKey(){ return `mega_pa3::${state.me ? state.me.email : ''}::${currentTemplate() || 'unknown-template'}::${state.quarter}::${state.year}::${state.phase}`; }
 function markUnsaved(){ state.editedAt = Date.now(); if(!isOwnMode()){ setStatus('Not submitted yet — click the Submit button when ready.', null); return; } if(state.phase !== 'targets' && state.phase !== 'rating') return; saveDraft(); setStatus('Draft kept in this browser — remember to submit.', null); }
 function saveDraft(){
   if(state.mode === 'view' || !isOwnMode()) return;
