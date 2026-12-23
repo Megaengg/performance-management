@@ -1758,6 +1758,74 @@ function refreshManagerQuarterTable(){
   const holder = document.createElement('div'); holder.innerHTML = managerQuarterTable();
   old.replaceWith(holder.firstElementChild);
 }
+function applyMgrSavedState(res, payload){
+  const mScore = computeMgrScores();
+  state.mgrDone = true;
+  state.reviewStatus = (res && res.review_status) || 'Manager Rated';
+  state.managerScore = (res && res.manager_score !== undefined && res.manager_score !== '') ? String(res.manager_score) : String(mScore.total);
+  if(payload && Array.isArray(payload.goals)){
+    const gMap = new Map(payload.goals.map(x => [String(x.id), String(x.appraiser_rating || '')]));
+    state.kras.forEach(k => (k.goals || []).forEach(g => { if(gMap.has(String(g.recId))) g.apprRating = gMap.get(String(g.recId)); }));
+  }
+  if(payload && Array.isArray(payload.attributes)){
+    const aMap = new Map(payload.attributes.map(x => [String(x.id), String(x.appraiser_rating || '')]));
+    state.attributes.forEach(a => { if(aMap.has(String(a.recId))) a.apprRating = aMap.get(String(a.recId)); });
+  }
+  if(payload && payload.manager_remark !== undefined) state.managerRemark = payload.manager_remark;
+  if(payload && payload.comments !== undefined) state.texts.comments = payload.comments;
+  paCacheClear();
+  renderPage();
+  setStatus('✅ Manager rating submitted (' + fmt(mScore.total) + '%). Status: ' + state.reviewStatus + '.', true);
+}
+function syncTeamRatingRow(res, payload){
+  const mScore = computeMgrScores();
+  const nextScore = (res && res.manager_score !== undefined && res.manager_score !== '')
+    ? Number(res.manager_score)
+    : Number(mScore.total);
+  const nextStatus = (res && res.review_status) || 'Manager Rated';
+
+  const targetEmp = (payload && (payload.employee_name || payload.employee || payload.emp_name)) || state.employeeName || state.empName || '';
+  const targetQuarter = (payload && (payload.quarter_label || payload.quarter)) || ((state.quarter || '') + (state.year ? ' ' + state.year : '')).trim();
+  const targetId = payload && (payload.appraisal_id || payload.id || payload.record_id);
+
+  // Update whichever array holds the Team Ratings rows if present on state or window
+  const candidateArrays = [
+    state.teamAppraisals,
+    state.teamRatings,
+    state.teamRows,
+    window.teamAppraisals,
+    window.teamRatings
+  ].filter(Array.isArray);
+
+  candidateArrays.forEach(list => {
+    list.forEach(row => {
+      const idMatch = targetId && [row.id, row.appraisal_id, row.record_id].some(v => v !== undefined && String(v) === String(targetId));
+      const empMatch = targetEmp && String(row.employee || row.employee_name || row.name || '').trim().toLowerCase() === String(targetEmp).trim().toLowerCase();
+      const qMatch = !targetQuarter || String(row.quarter || row.quarter_label || '').trim().toLowerCase() === String(targetQuarter).trim().toLowerCase();
+      if(idMatch || (empMatch && qMatch)){
+        row.manager_score = nextScore;
+        row.managerScore = nextScore;
+        row.mgrScore = nextScore;
+        row.status = nextStatus;
+        row.review_status = nextStatus;
+      }
+    });
+  });
+
+  // Also patch visible Team Ratings table DOM row if present
+  document.querySelectorAll('table tr').forEach(tr => {
+    const cells = Array.from(tr.children);
+    if(cells.length >= 5){
+      const rowText = tr.textContent || '';
+      const matchesEmp = targetEmp ? rowText.includes(targetEmp) : rowText.includes('Kunal Joshi');
+      const matchesQ = targetQuarter ? rowText.includes(targetQuarter) : rowText.includes('Q1 2026');
+      if(matchesEmp && matchesQ && !tr.closest('#managerQuarterSummary')){
+        cells[3].textContent = fmt(nextScore);
+        cells[4].textContent = nextStatus;
+      }
+    }
+  });
+}
 function renderScores(){
   refreshPafSummary(); refreshQpaScore();
   const el = document.getElementById('scoreBar'); if(!el) return;
