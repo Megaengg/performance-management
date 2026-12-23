@@ -415,7 +415,7 @@ const API = {
   URL: "https://mega-appraisal.kunaljoshi8793.workers.dev",
   TIMEOUT_MS: 90000
 };
-const PAGE_VERSION = '33', NEED_SERVER = 33;
+const PAGE_VERSION = '34', NEED_SERVER = 34;
 const KRA_SHARE = 80, ROLE_SHARE = 20;                       // total 100; no role attributes → targets 100
 const RATING_PCT = { 5:100, 4:80, 3:60, 2:40, 1:20 };        // linear: rating ÷ 5 × 100 (= rating/25 policy) — must match the Creator function
 const RATING_LABELS = { 5:'5 - Outstanding', 4:'4 - Very Good', 3:'3 - Good', 2:'2 - Fair', 1:'1 - Poor' };
@@ -1653,19 +1653,6 @@ function appraisalRichPaste(e){
 }
 function ratingHtml(ro){
   const ta = (id, ph) => appraisalRichText(id, state.texts[id], !ro, ph, 'text');
-  const mgrSnap = computeMgrScores();
-  const hasAnyMgr = state.mgrDone || state.managerScore !== '' || state.kras.some(k => k.goals.some(g => g.apprRating)) || state.attributes.some(a => a.apprRating);
-  const mgrDisplayHtml = hasAnyMgr ? `
-  <div class="section mgr-box" id="mgrRatingDisplay">
-    <div class="section-head"><h2>Manager Rating Data</h2><span class="weight-badge">${state.mgrDone ? 'Submitted' : 'In Progress'}</span></div>
-    <div class="two-col">
-      <div><label>Manager KRA Score</label><div class="ro">${fmt(mgrSnap.kra)} / ${fmt(kraTotal())}</div></div>
-      <div><label>Manager Role Score</label><div class="ro">${fmt(mgrSnap.role)} / ${fmt(roleTotal())}</div></div>
-      <div><label>Manager Overall Score</label><div class="ro"><b>${state.managerScore !== '' ? fmt(Number(state.managerScore)) : fmt(mgrSnap.total)} / 100</b></div></div>
-      <div><label>Review Status</label><div class="ro">${esc(state.reviewStatus || (state.mgrDone ? 'Manager Rated' : 'Pending'))}</div></div>
-    </div>
-    ${state.managerRemark ? `<div style="margin-top:10px;"><label>Manager Remark</label><div class="ro">${esc(state.managerRemark)}</div></div>` : ''}
-  </div>` : '';
   return `
   <div class="score-bar" id="scoreBar"></div>
   <div class="section">
@@ -1700,11 +1687,10 @@ function ratingHtml(ro){
     <div><label>Facilitating Factors</label>${ta('facilitating','Factors that helped achieve the targets (mention target number)')}</div>
     <div><label>Constraining Factors</label>${ta('constraining','Factors that were constraints (mention target number)')}</div>
     <div><label>Outstanding Achievement / Significant Contribution</label>${ta('outstanding','Quantified benefit to company')}</div>
-  </div>
+      </div>
   ${state.managerRemark || state.final.rating ? `<div class="section mgr-box"><div class="section-head"><h2>Manager &amp; Final Review</h2></div>
     ${state.managerRemark ? `<label>Appraiser's / HOD's Remark</label><div class="ro" style="margin-bottom:10px;">${esc(state.managerRemark)}</div>` : ''}
     ${state.final.rating ? `<label>Final Overall Rating (approved)</label><div class="ro"><b>${esc(state.final.rating)}</b></div>` : ''}</div>` : ''}
-  ${mgrDisplayHtml}
   <div class="section">
     <div class="section-head"><h2>My Learnings</h2></div>
     ${ta('learnings','Visit outside organization / Customer Visit / Training / Reading / External Course')}
@@ -1772,28 +1758,6 @@ function refreshManagerQuarterTable(){
   const holder = document.createElement('div'); holder.innerHTML = managerQuarterTable();
   old.replaceWith(holder.firstElementChild);
 }
-
-/* Call this right after mgr_save succeeds so the screen self-updates immediately */
-function applyMgrSavedState(res, payload){
-  const mScore = computeMgrScores();
-  state.mgrDone = true;
-  state.reviewStatus = (res && res.review_status) || 'Manager Rated';
-  state.managerScore = (res && res.manager_score !== undefined && res.manager_score !== '') ? String(res.manager_score) : String(mScore.total);
-  if(payload && Array.isArray(payload.goals)){
-    const gMap = new Map(payload.goals.map(x => [String(x.id), String(x.appraiser_rating || '')]));
-    state.kras.forEach(k => (k.goals || []).forEach(g => { if(gMap.has(String(g.recId))) g.apprRating = gMap.get(String(g.recId)); }));
-  }
-  if(payload && Array.isArray(payload.attributes)){
-    const aMap = new Map(payload.attributes.map(x => [String(x.id), String(x.appraiser_rating || '')]));
-    state.attributes.forEach(a => { if(aMap.has(String(a.recId))) a.apprRating = aMap.get(String(a.recId)); });
-  }
-  if(payload && payload.manager_remark !== undefined) state.managerRemark = payload.manager_remark;
-  if(payload && payload.comments !== undefined) state.texts.comments = payload.comments;
-  paCacheClear();
-  renderPage();
-  setStatus('✅ Manager rating submitted (' + fmt(mScore.total) + '%). Status: ' + state.reviewStatus + '.', true);
-}
-
 function renderScores(){
   refreshPafSummary(); refreshQpaScore();
   const el = document.getElementById('scoreBar'); if(!el) return;
@@ -3263,7 +3227,7 @@ async function submitQpaManager(){
     saved = true;
   }catch(err){ errMsg = err.message; if(err.network || /already submitted/i.test(err.message)){ try{ const c = await call('mgr_load', { target:tg, quarter:q, year:y }); if(c.mgr_done) saved = true; }catch(e){} } }
   busyOverlay(null); lock(false);
-  if(saved){ await loadPeriod(); setStatus('✅ Appraiser rating submitted and locked. It now goes to the Super Admin.' + (res && res.qpa_warning ? ' ⚠ ' + res.qpa_warning : ''), !(res && res.qpa_warning)); }
+  if(saved){ await loadQueue(state.mode); setStatus('✅ Appraiser rating submitted and locked. It now goes to the Super Admin.' + (res && res.qpa_warning ? ' ⚠ ' + res.qpa_warning : ''), !(res && res.qpa_warning)); }
   else setStatus('❌ ' + errMsg + ' Your ratings are kept on screen — please try Submit again.', false);
 }
 
@@ -3801,7 +3765,7 @@ async function submitManager(){
     }
   }
   busyOverlay(null); lock(false);
-  if(saved){ await loadPeriod(); setStatus('✅ Manager rating submitted and locked. It now goes to the Super Admin.', true); }
+  if(saved){ await loadQueue(state.mode); setStatus('✅ Manager rating submitted and locked. It now goes to the Super Admin.', true); }
   else setStatus('❌ ' + errMsg + ' Your ratings are kept on screen — please try Submit again.', false);
 }
 async function submitFinal(){
@@ -3944,4 +3908,3 @@ window.addEventListener('beforeunload', e => { saveDraft(); if(state.busy){ e.pr
 </script>
 </body>
 </html>
-
