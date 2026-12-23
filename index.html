@@ -415,7 +415,7 @@ const API = {
   URL: "https://mega-appraisal.kunaljoshi8793.workers.dev",
   TIMEOUT_MS: 90000
 };
-const PAGE_VERSION = '34', NEED_SERVER = 34;
+const PAGE_VERSION = '35', NEED_SERVER = 35;
 const KRA_SHARE = 80, ROLE_SHARE = 20;                       // total 100; no role attributes → targets 100
 const RATING_PCT = { 5:100, 4:80, 3:60, 2:40, 1:20 };        // linear: rating ÷ 5 × 100 (= rating/25 policy) — must match the Creator function
 const RATING_LABELS = { 5:'5 - Outstanding', 4:'4 - Very Good', 3:'3 - Good', 2:'2 - Fair', 1:'1 - Poor' };
@@ -1757,74 +1757,6 @@ function refreshManagerQuarterTable(){
   if(!old) return;
   const holder = document.createElement('div'); holder.innerHTML = managerQuarterTable();
   old.replaceWith(holder.firstElementChild);
-}
-function applyMgrSavedState(res, payload){
-  const mScore = computeMgrScores();
-  state.mgrDone = true;
-  state.reviewStatus = (res && res.review_status) || 'Manager Rated';
-  state.managerScore = (res && res.manager_score !== undefined && res.manager_score !== '') ? String(res.manager_score) : String(mScore.total);
-  if(payload && Array.isArray(payload.goals)){
-    const gMap = new Map(payload.goals.map(x => [String(x.id), String(x.appraiser_rating || '')]));
-    state.kras.forEach(k => (k.goals || []).forEach(g => { if(gMap.has(String(g.recId))) g.apprRating = gMap.get(String(g.recId)); }));
-  }
-  if(payload && Array.isArray(payload.attributes)){
-    const aMap = new Map(payload.attributes.map(x => [String(x.id), String(x.appraiser_rating || '')]));
-    state.attributes.forEach(a => { if(aMap.has(String(a.recId))) a.apprRating = aMap.get(String(a.recId)); });
-  }
-  if(payload && payload.manager_remark !== undefined) state.managerRemark = payload.manager_remark;
-  if(payload && payload.comments !== undefined) state.texts.comments = payload.comments;
-  paCacheClear();
-  renderPage();
-  setStatus('✅ Manager rating submitted (' + fmt(mScore.total) + '%). Status: ' + state.reviewStatus + '.', true);
-}
-function syncTeamRatingRow(res, payload){
-  const mScore = computeMgrScores();
-  const nextScore = (res && res.manager_score !== undefined && res.manager_score !== '')
-    ? Number(res.manager_score)
-    : Number(mScore.total);
-  const nextStatus = (res && res.review_status) || 'Manager Rated';
-
-  const targetEmp = (payload && (payload.employee_name || payload.employee || payload.emp_name)) || state.employeeName || state.empName || '';
-  const targetQuarter = (payload && (payload.quarter_label || payload.quarter)) || ((state.quarter || '') + (state.year ? ' ' + state.year : '')).trim();
-  const targetId = payload && (payload.appraisal_id || payload.id || payload.record_id);
-
-  // Update whichever array holds the Team Ratings rows if present on state or window
-  const candidateArrays = [
-    state.teamAppraisals,
-    state.teamRatings,
-    state.teamRows,
-    window.teamAppraisals,
-    window.teamRatings
-  ].filter(Array.isArray);
-
-  candidateArrays.forEach(list => {
-    list.forEach(row => {
-      const idMatch = targetId && [row.id, row.appraisal_id, row.record_id].some(v => v !== undefined && String(v) === String(targetId));
-      const empMatch = targetEmp && String(row.employee || row.employee_name || row.name || '').trim().toLowerCase() === String(targetEmp).trim().toLowerCase();
-      const qMatch = !targetQuarter || String(row.quarter || row.quarter_label || '').trim().toLowerCase() === String(targetQuarter).trim().toLowerCase();
-      if(idMatch || (empMatch && qMatch)){
-        row.manager_score = nextScore;
-        row.managerScore = nextScore;
-        row.mgrScore = nextScore;
-        row.status = nextStatus;
-        row.review_status = nextStatus;
-      }
-    });
-  });
-
-  // Also patch visible Team Ratings table DOM row if present
-  document.querySelectorAll('table tr').forEach(tr => {
-    const cells = Array.from(tr.children);
-    if(cells.length >= 5){
-      const rowText = tr.textContent || '';
-      const matchesEmp = targetEmp ? rowText.includes(targetEmp) : rowText.includes('Kunal Joshi');
-      const matchesQ = targetQuarter ? rowText.includes(targetQuarter) : rowText.includes('Q1 2026');
-      if(matchesEmp && matchesQ && !tr.closest('#managerQuarterSummary')){
-        cells[3].textContent = fmt(nextScore);
-        cells[4].textContent = nextStatus;
-      }
-    }
-  });
 }
 function renderScores(){
   refreshPafSummary(); refreshQpaScore();
@@ -3295,7 +3227,7 @@ async function submitQpaManager(){
     saved = true;
   }catch(err){ errMsg = err.message; if(err.network || /already submitted/i.test(err.message)){ try{ const c = await call('mgr_load', { target:tg, quarter:q, year:y }); if(c.mgr_done) saved = true; }catch(e){} } }
   busyOverlay(null); lock(false);
-  if(saved){ await loadQueue(state.mode); setStatus('✅ Appraiser rating submitted and locked. It now goes to the Super Admin.' + (res && res.qpa_warning ? ' ⚠ ' + res.qpa_warning : ''), !(res && res.qpa_warning)); }
+  if(saved){ await loadPeriod(); setStatus('✅ Appraiser rating submitted and locked. It now goes to the Super Admin.' + (res && res.qpa_warning ? ' ⚠ ' + res.qpa_warning : ''), !(res && res.qpa_warning)); if(state.mode === 'team'){ await loadQueue('team'); } }
   else setStatus('❌ ' + errMsg + ' Your ratings are kept on screen — please try Submit again.', false);
 }
 
@@ -3817,34 +3749,23 @@ async function submitManager(){
   const ok = await confirmBox('Submit manager rating?', `<b>${esc(who)}</b> — ${state.quarter} ${state.year}<br>Task performance: <b>${fmt(m.kra)} / ${fmt(kraTotal())}</b><br>Role attributes: <b>${fmt(m.role)} / ${fmt(roleTotal())}</b><br>Combined quarterly score: <b>${fmt(m.total)} / 100</b><br><br>After submitting, your rating is <b>locked</b> and goes to the Super Admin.`, 'Yes, submit rating');
   if(!ok) return;
   const tg = state.target, q = state.quarter, y = state.year;
-  const payload = {
-    target: tg, quarter: q, year: y,
-    goals: state.kras.flatMap(k => k.goals).map(g => ({ id: g.recId, appraiser_rating: String(g.apprRating) })),
-    attributes: state.attributes.map(a => ({ id: a.recId, appraiser_rating: String(a.apprRating) })),
-    manager_remark: state.managerRemark || '', comments: state.texts.comments || ''
-  };
   lock(true); busyOverlay('Saving manager rating…');
-  let saved = false, errMsg = '', res = null;
+  let saved = false, errMsg = '';
   try{
-    res = await call('mgr_save', payload);
+    await call('mgr_save', { target:tg, quarter:q, year:y,
+      goals:state.kras.flatMap(k => k.goals).map(g => ({ id:g.recId, appraiser_rating:String(g.apprRating) })),
+      attributes:state.attributes.map(a => ({ id:a.recId, appraiser_rating:String(a.apprRating) })),
+      manager_remark:state.managerRemark || '', comments:state.texts.comments || '' });
     saved = true;
   }catch(err){
     errMsg = err.message;
     if(err.network || /already submitted/i.test(err.message)){
       busyOverlay('Checking that your rating reached the system…');
-      try{
-        const chk = await call('mgr_load', { target:tg, quarter:q, year:y });
-        if(chk.mgr_done){ res = chk; saved = true; }
-      }catch(e){}
+      try{ const chk = await call('mgr_load', { target:tg, quarter:q, year:y }); if(chk.mgr_done) saved = true; }catch(e){}
     }
   }
   busyOverlay(null); lock(false);
-  if(saved){
-    applyMgrSavedState(res, payload);
-    syncTeamRatingRow(res, payload);
-    await loadQueue(state.mode);
-    setStatus('✅ Manager rating submitted and locked. It now goes to the Super Admin.', true);
-  }
+  if(saved){ await loadPeriod(); setStatus('✅ Manager rating submitted and locked. It now goes to the Super Admin.', true); }
   else setStatus('❌ ' + errMsg + ' Your ratings are kept on screen — please try Submit again.', false);
 }
 async function submitFinal(){
