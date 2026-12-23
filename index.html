@@ -3817,23 +3817,34 @@ async function submitManager(){
   const ok = await confirmBox('Submit manager rating?', `<b>${esc(who)}</b> — ${state.quarter} ${state.year}<br>Task performance: <b>${fmt(m.kra)} / ${fmt(kraTotal())}</b><br>Role attributes: <b>${fmt(m.role)} / ${fmt(roleTotal())}</b><br>Combined quarterly score: <b>${fmt(m.total)} / 100</b><br><br>After submitting, your rating is <b>locked</b> and goes to the Super Admin.`, 'Yes, submit rating');
   if(!ok) return;
   const tg = state.target, q = state.quarter, y = state.year;
+  const payload = {
+    target: tg, quarter: q, year: y,
+    goals: state.kras.flatMap(k => k.goals).map(g => ({ id: g.recId, appraiser_rating: String(g.apprRating) })),
+    attributes: state.attributes.map(a => ({ id: a.recId, appraiser_rating: String(a.apprRating) })),
+    manager_remark: state.managerRemark || '', comments: state.texts.comments || ''
+  };
   lock(true); busyOverlay('Saving manager rating…');
-  let saved = false, errMsg = '';
+  let saved = false, errMsg = '', res = null;
   try{
-    await call('mgr_save', { target:tg, quarter:q, year:y,
-      goals:state.kras.flatMap(k => k.goals).map(g => ({ id:g.recId, appraiser_rating:String(g.apprRating) })),
-      attributes:state.attributes.map(a => ({ id:a.recId, appraiser_rating:String(a.apprRating) })),
-      manager_remark:state.managerRemark || '', comments:state.texts.comments || '' });
+    res = await call('mgr_save', payload);
     saved = true;
   }catch(err){
     errMsg = err.message;
     if(err.network || /already submitted/i.test(err.message)){
       busyOverlay('Checking that your rating reached the system…');
-      try{ const chk = await call('mgr_load', { target:tg, quarter:q, year:y }); if(chk.mgr_done) saved = true; }catch(e){}
+      try{
+        const chk = await call('mgr_load', { target:tg, quarter:q, year:y });
+        if(chk.mgr_done){ res = chk; saved = true; }
+      }catch(e){}
     }
   }
   busyOverlay(null); lock(false);
-  if(saved){ await loadQueue(state.mode); setStatus('✅ Manager rating submitted and locked. It now goes to the Super Admin.', true); }
+  if(saved){
+    applyMgrSavedState(res, payload);
+    syncTeamRatingRow(res, payload);
+    await loadQueue(state.mode);
+    setStatus('✅ Manager rating submitted and locked. It now goes to the Super Admin.', true);
+  }
   else setStatus('❌ ' + errMsg + ' Your ratings are kept on screen — please try Submit again.', false);
 }
 async function submitFinal(){
