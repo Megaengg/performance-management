@@ -1653,6 +1653,19 @@ function appraisalRichPaste(e){
 }
 function ratingHtml(ro){
   const ta = (id, ph) => appraisalRichText(id, state.texts[id], !ro, ph, 'text');
+  const mgrSnap = computeMgrScores();
+  const hasAnyMgr = state.mgrDone || state.managerScore !== '' || state.kras.some(k => k.goals.some(g => g.apprRating)) || state.attributes.some(a => a.apprRating);
+  const mgrDisplayHtml = hasAnyMgr ? `
+  <div class="section mgr-box" id="mgrRatingDisplay">
+    <div class="section-head"><h2>Manager Rating Data</h2><span class="weight-badge">${state.mgrDone ? 'Submitted' : 'In Progress'}</span></div>
+    <div class="two-col">
+      <div><label>Manager KRA Score</label><div class="ro">${fmt(mgrSnap.kra)} / ${fmt(kraTotal())}</div></div>
+      <div><label>Manager Role Score</label><div class="ro">${fmt(mgrSnap.role)} / ${fmt(roleTotal())}</div></div>
+      <div><label>Manager Overall Score</label><div class="ro"><b>${state.managerScore !== '' ? fmt(Number(state.managerScore)) : fmt(mgrSnap.total)} / 100</b></div></div>
+      <div><label>Review Status</label><div class="ro">${esc(state.reviewStatus || (state.mgrDone ? 'Manager Rated' : 'Pending'))}</div></div>
+    </div>
+    ${state.managerRemark ? `<div style="margin-top:10px;"><label>Manager Remark</label><div class="ro">${esc(state.managerRemark)}</div></div>` : ''}
+  </div>` : '';
   return `
   <div class="score-bar" id="scoreBar"></div>
   <div class="section">
@@ -1687,10 +1700,11 @@ function ratingHtml(ro){
     <div><label>Facilitating Factors</label>${ta('facilitating','Factors that helped achieve the targets (mention target number)')}</div>
     <div><label>Constraining Factors</label>${ta('constraining','Factors that were constraints (mention target number)')}</div>
     <div><label>Outstanding Achievement / Significant Contribution</label>${ta('outstanding','Quantified benefit to company')}</div>
-      </div>
+  </div>
   ${state.managerRemark || state.final.rating ? `<div class="section mgr-box"><div class="section-head"><h2>Manager &amp; Final Review</h2></div>
     ${state.managerRemark ? `<label>Appraiser's / HOD's Remark</label><div class="ro" style="margin-bottom:10px;">${esc(state.managerRemark)}</div>` : ''}
     ${state.final.rating ? `<label>Final Overall Rating (approved)</label><div class="ro"><b>${esc(state.final.rating)}</b></div>` : ''}</div>` : ''}
+  ${mgrDisplayHtml}
   <div class="section">
     <div class="section-head"><h2>My Learnings</h2></div>
     ${ta('learnings','Visit outside organization / Customer Visit / Training / Reading / External Course')}
