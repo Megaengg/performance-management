@@ -3240,6 +3240,8 @@ async function qpaPrefillPrev(token){
     if(token !== state.loadToken || state.phase !== 'targets' || !isQpa()) return;
 
     const cfg = qpaCfg();
+    if(!cfg || !Array.isArray(cfg.kras) || !cfg.kras.length) return;
+
     const review = qpaJson(r.qpa_data);
     const reviewNp = review && Array.isArray(review.np) ? review.np : [];
     const np = cfg.kras.map((k, i) => {
@@ -3252,17 +3254,18 @@ async function qpaPrefillPrev(token){
       String(x.d || '').trim()
     ));
 
-    /* Each [QPA] Goal Description belongs to a specific KRA and stores d.n:
-       the employee's agreed priorities for the NEXT quarter. Prefer this per-KRA
-       copy; use Review.QPA_Data only where that KRA copy is unavailable. */
+    /* Each [QPA] Goal Description is tied to its QPA template and KRA index.
+       Use the matching template's copy so this shared engine works for every
+       QPA template without mixing data between different template structures. */
     const descs = Array.isArray(r.descs) ? r.descs : [];
     descs.forEach(raw => {
-      const rawText = String(raw || '');
+      const rawText = typeof raw === 'string' ? raw : String(raw && (raw.description || raw.Description) || '');
       if(!rawText.startsWith('[QPA]')) return;
       const g = qpaJson(rawText.slice(5));
-      if(!g || !Number.isInteger(Number(g.k)) || !g.n) return;
+      if(!g || !g.n) return;
+      if(g.tpl && cfg.key && String(g.tpl).toLowerCase() !== String(cfg.key).toLowerCase()) return;
       const i = Number(g.k);
-      if(i < 0 || i >= np.length) return;
+      if(!Number.isInteger(i) || i < 0 || i >= np.length) return;
       const n = g.n;
       const candidate = {
         t:String(n.t || ''),
@@ -3277,9 +3280,8 @@ async function qpaPrefillPrev(token){
       return;
     }
 
-    /* Zoho's previous-quarter agreed plan is authoritative for imported targets.
-       Replace any old browser-cached target/date values, but preserve the new
-       quarter's If Revised choice and its separately entered new task. */
+    /* Previous-quarter next-quarter priorities become this quarter's targets.
+       Keep only this quarter's revision/new-task controls from the local draft. */
     const priorLocal = state.qpa.t || [];
     state.qpa.t = cfg.kras.map((k, i) => {
       const x = np[i] || {};
