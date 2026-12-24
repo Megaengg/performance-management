@@ -1549,9 +1549,7 @@ function renderPage(){
       ? projectHtml({ edit:false, self:isDone ? 'ro' : 'hide', mgr:pafShowMgr() ? 'ro' : 'hide', own:true }) + (!isDone ? `<div class="section notice"><h3>Need to change something?</h3><p>You can revise this form until you submit your self rating.</p><button class="solid" onclick="startProjectRevision()">Revise this form</button></div>` : '')
       : ratingHtml(true));
     placeRoleAttributesLast();
-    // My Appraisals always shows the summary table at the bottom.
-    // Until Super Admin approval, approval-only values are marked Pending.
-    body.insertAdjacentHTML('beforeend', finalReviewSummaryHtml());
+    if(state.finalDone) body.insertAdjacentHTML('beforeend', finalReviewSummaryHtml());
     renderScores(); renderOverall();
     return;
   }
