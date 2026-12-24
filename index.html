@@ -410,7 +410,7 @@ const API = {
   URL: "https://mega-appraisal.kunaljoshi8793.workers.dev",
   TIMEOUT_MS: 90000
 };
-const PAGE_VERSION = '36', NEED_SERVER = 36;
+const PAGE_VERSION = '38', NEED_SERVER = 38;
 const KRA_SHARE = 80, ROLE_SHARE = 20;                       // total 100; no role attributes → targets 100
 const RATING_PCT = { 5:100, 4:80, 3:60, 2:40, 1:20 };        // linear: rating ÷ 5 × 100 (= rating/25 policy) — must match the Creator function
 const RATING_LABELS = { 5:'5 - Outstanding', 4:'4 - Very Good', 3:'3 - Good', 2:'2 - Fair', 1:'1 - Poor' };
@@ -989,8 +989,17 @@ function showMenu(){
   saveDraft();
   state.mode = 'menu'; state.loadToken++; state.phase = 'menu'; resetData();
   state.target = null; state.subject = null; fillProfile(state.me);
-  const roleHod = !!(state.me && state.me.is_hod); const roleManager = !!(state.me && state.me.is_manager); const roleAdmin = !!(state.me && state.me.is_admin);
-  show('teamCard', roleManager || roleHod || roleAdmin); show('adminCard', roleHod || roleAdmin); show('diagCard', roleHod || roleAdmin); applyMenuTemplate();
+  /* V38: tabs by Designation (All Employees > Designation)
+     HOD = all tabs · Manager = up to Team Ratings · anyone else = Quarterly Appraisal, Self Rating, My Appraisals.
+     Super Admins (ADMIN_EMAILS in Zoho) always see every tab. */
+  const roleAdmin = !!(state.me && state.me.is_admin);
+  const desigKnown = !!(state.me && state.me.designation !== undefined);
+  const desig = String((state.me && state.me.designation) || '').trim().toLowerCase();
+  const desigHod = desig === 'hod' || desig === 'head of department', desigMgr = desig === 'manager';
+  let tabTeam, tabAdmin;
+  if(desigKnown){ tabTeam = roleAdmin || desigHod || desigMgr; tabAdmin = roleAdmin || desigHod; }
+  else { const roleHod = !!(state.me && state.me.is_hod), roleManager = !!(state.me && state.me.is_manager); tabTeam = roleManager || roleHod || roleAdmin; tabAdmin = roleHod || roleAdmin; }
+  show('teamCard', tabTeam); show('adminCard', tabAdmin); show('diagCard', tabAdmin); applyMenuTemplate();
   show('choiceView', true); show('menuBtn', false); show('footerBar', false);
   show('yearBox', false); show('quarterRow', false); show('periodChips', false);
   document.getElementById('stepBanner').innerHTML = '';
@@ -1193,6 +1202,11 @@ async function loadPeriod(){
                   yv:emp.yearly_variable || '', ep:emp.emp_pct || '', cp:emp.comp_pct || '',
                   eligible:rv.eligible || '', empVar:rv.emp_var || '', compVar:rv.comp_var || '', payout:rv.payout || '' };
     state.final.payoutEdited = false;
+    /* V38: the Company Performance % already saved for this quarter is used for every employee (read-only) */
+    state.hod.companyLocked = false;
+    if((state.mode === 'admin' || state.mode === 'hod') && !state.finalDone && String(r.quarter_company_score || '').trim() !== ''){
+      state.hod.company = String(r.quarter_company_score).trim(); state.hod.companyLocked = true;
+    }
     if(state.mode === 'admin' && !state.finalDone && state.final.payout === '' && r.mgr_done){ const c0 = hodCalc(); if(varSetupOk()) state.final.payout = String(c0.payout); }
     state.legacyPaf = currentTemplate() === 'qpa' && state.kras.some(k => (k.goals || []).some(g => String(g.raw || '').startsWith('[PAF]')));
     if(isQpa()){
@@ -3236,7 +3250,7 @@ async function submitQpaManager(){
     saved = true;
   }catch(err){ errMsg = err.message; if(err.network || /already submitted/i.test(err.message)){ try{ const c = await call('mgr_load', { target:tg, quarter:q, year:y }); if(c.mgr_done) saved = true; }catch(e){} } }
   busyOverlay(null); lock(false);
-  if(saved){ await loadPeriod(); setStatus('✅ Appraiser rating submitted and locked. It now goes to the Super Admin.' + (res && res.qpa_warning ? ' ⚠ ' + res.qpa_warning : ''), !(res && res.qpa_warning)); if(state.mode === 'team'){ await loadQueue('team'); } }
+  if(saved){ await loadPeriod(); setStatus('✅ Appraiser rating submitted and locked. It now goes to the Super Admin.' + (res && res.qpa_warning ? ' ⚠ ' + res.qpa_warning : ''), !(res && res.qpa_warning)); if(state.mode === 'team'){ await loadQueue('team'); setStatus('✅ Appraiser rating submitted and locked. It now goes to the Super Admin.' + (res && res.qpa_warning ? ' ⚠ ' + res.qpa_warning : ''), !(res && res.qpa_warning)); } }
   else setStatus('❌ ' + errMsg + ' Your ratings are kept on screen — please try Submit again.', false);
 }
 
@@ -3288,13 +3302,16 @@ async function qpaPrefillPrev(token){
       /* No previous-quarter data exists on the server. Do not leave imported
          targets from an older browser draft visible in this quarter.
          Preserve only this quarter's revision/new-task controls. */
+      /* V37: keep targets the employee typed (restored from the browser draft) - only an
+         earlier import is cleared, so typed work is never lost. */
       const priorLocal = state.qpa.t || [];
+      const wasImported = !!state.qpaPrefilled;
       state.qpa.t = cfg.kras.map((k, i) => {
         const local = priorLocal[i] || {};
         return {
-          t:'',
-          mt:[],
-          d:'',
+          t:wasImported ? '' : String(local.t || ''),
+          mt:wasImported ? [] : (Array.isArray(local.mt) ? local.mt.slice() : []),
+          d:wasImported ? '' : String(local.d || ''),
           revisionStatus:String(local.revisionStatus || ''),
           newTask:String(local.newTask || ''),
           newTaskDate:String(local.newTaskDate || '')
@@ -3302,7 +3319,7 @@ async function qpaPrefillPrev(token){
       });
       state.qpaPrefilled = '';
       renderPage();
-      setStatus('No agreed next-quarter priorities were found in ' + pv.q + ' ' + pv.y + '. Previous-quarter targets have not been carried forward.', false);
+      setStatus('No agreed next-quarter priorities were found in ' + pv.q + ' ' + pv.y + ' - enter this quarter\'s targets.', null);
       return;
     }
 
@@ -3747,7 +3764,7 @@ function hodBoxHtml(canEdit){
       <tr><td>Company % (Individual + Company = 100)</td><td>${canEdit ? inp('cp', state.hod.cp, 'e.g. 10', 'max="100"') + ' %' : (state.hod.cp !== '' ? fmt(c.cp) + '%' : 'Not configured')}</td></tr>
       <tr><td>Individual component target = quarterly target × Individual %</td><td>${ro('vIT', money(c.empPart))}</td></tr>
       <tr><td>Company component target = quarterly target × Company %</td><td>${ro('vCT', money(c.compPart))}</td></tr>
-      <tr><td>Company performance % ${canEdit ? '<span class="req">*</span>' : ''}</td><td>${canEdit ? inp('company', state.hod.company, 'e.g. 90', 'max="100"') + ' %' : (state.hod.company !== '' ? esc(state.hod.company) + '%' : '—')}</td></tr>
+      <tr><td>Company performance % ${canEdit && !state.hod.companyLocked ? '<span class="req">*</span>' : ''}</td><td>${canEdit && !state.hod.companyLocked ? inp('company', state.hod.company, 'e.g. 90', 'max="100"') + ' %' : (state.hod.company !== '' ? esc(state.hod.company) + '%' : '—')}${canEdit && state.hod.companyLocked ? ' <span class="note" style="font-size:11px">(set for all employees of ' + esc(state.quarter + ' ' + state.year) + ')</span>' : ''}${canEdit && !state.hod.companyLocked ? ' <span class="note" style="font-size:11px">(the first value saved is used for every employee of this quarter)</span>' : ''}</td></tr>
       <tr><td>Appraisal payout eligibility (individual performance)</td><td>${ro('hodEligibility', fmt(c.eligibilityPct) + '%')}</td></tr>
       <tr><td>Individual variable = eligible quarter payout × Individual %</td><td>${ro('hodEmpVar', money(shown.empVar))}</td></tr>
       <tr><td>Company variable = eligible quarter payout × Company %</td><td>${ro('hodCompVar', money(shown.compVar))}</td></tr>
