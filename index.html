@@ -1502,6 +1502,7 @@ function renderPage(){
     body.innerHTML = `<div style="margin-bottom:12px;"><button class="small" onclick="backToQueue()">← Back to list</button></div>` +
       (state.phase === 'done' ? reviewHtml() : `<div class="section notice"><h3>Self rating not submitted yet</h3><p>This employee has not submitted the self rating for ${state.quarter} ${state.year}.</p></div>`);
     placeRoleAttributesLast();
+    if(state.finalDone) body.insertAdjacentHTML('beforeend', finalReviewSummaryHtml());
     if(state.mode === 'admin' && state.phase === 'done') body.insertAdjacentHTML('beforeend', reopenHtml());
     if(state.mode === 'admin'){
       const role = body.querySelector('[data-role-section="true"]');
@@ -1547,6 +1548,7 @@ function renderPage(){
       : isProject()
       ? projectHtml({ edit:false, self:isDone ? 'ro' : 'hide', mgr:pafShowMgr() ? 'ro' : 'hide', own:true }) + (!isDone ? `<div class="section notice"><h3>Need to change something?</h3><p>You can revise this form until you submit your self rating.</p><button class="solid" onclick="startProjectRevision()">Revise this form</button></div>` : '')
       : ratingHtml(true));
+    if(state.finalDone) body.insertAdjacentHTML('beforeend', finalReviewSummaryHtml());
     placeRoleAttributesLast(); renderScores(); renderOverall();
     return;
   }
@@ -3566,6 +3568,44 @@ function periodHtml(){
     ${rows ? `<div style="overflow-x:auto;"><table class="q-table"><thead><tr><th>Employee</th><th>Quarters</th><th>Calculated</th><th>Target</th><th>Individual earned</th><th>Company earned</th><th>Total earned</th><th>Achievement</th><th>Not earned</th></tr></thead><tbody>${rows}
       <tr><td colspan="3"><b>Total</b></td><td><b>${money(t.tg)}</b></td><td><b>${money(t.i)}</b></td><td><b>${money(t.c)}</b></td><td><b>${money(t.p)}</b></td><td>${t.tg ? fmt(t.p * 100 / t.tg) + '%' : '—'}</td><td><b>${money(t.tg - t.p)}</b></td></tr></tbody></table></div>`
       : '<div class="empty">No appraisals in this period.</div>'}
+  </div>`;
+}
+function finalReviewSummaryHtml(){
+  // This is a display-only summary. All values come from the saved Review_Report record.
+  // It is shown only when Creator confirms that Final_Rating has been saved (finalDone).
+  if(!state.finalDone || !state.final.rating) return '';
+  const employee = state.subject || state.me || {};
+  const name = employee.name || state.target || '—';
+  const department = employee.department || '—';
+  const quarter = (state.revisionLabel || state.quarter) + ' ' + state.year;
+  const selfScore = state.selfScoreSaved !== '' ? fmt(state.selfScoreSaved) : '—';
+  const managerScore = state.managerScore !== '' ? fmt(state.managerScore) : '—';
+  const individualEarned = state.hod.weighted !== '' ? fmt(state.hod.weighted) + '%' : '—';
+  const companyEarned = state.hod.company !== '' ? fmt(state.hod.company) + '%' : '—';
+  const totalEarned = state.hod.payout !== '' ? money(state.hod.payout) : '—';
+  const calculatedPayout = state.hod.payout !== '' ? money(state.hod.payout) : '—';
+  const finalPayout = state.final.payout !== '' ? money(state.final.payout) : calculatedPayout;
+  return `<div class="section" id="finalReviewSummary">
+    <div class="section-head">
+      <h2>Final Review Summary</h2>
+      <span class="weight-badge" style="border-color:var(--green);color:var(--green);background:#EAF7F0;">Approved</span>
+    </div>
+    <div style="overflow-x:auto;">
+      <table class="q-table" style="min-width:1250px;">
+        <thead><tr>
+          <th>Employee</th><th>Department</th><th>Quarter</th><th>Self Score</th>
+          <th>Manager Score</th><th>Individual Earned</th><th>Company Earned</th>
+          <th>Total Earned</th><th>Calculated Payout</th><th>Final Payout</th><th>Final Rating</th>
+        </tr></thead>
+        <tbody><tr>
+          <td><b>${esc(name)}</b></td><td>${esc(department)}</td><td>${esc(quarter)}</td>
+          <td>${esc(selfScore)}</td><td>${esc(managerScore)}</td>
+          <td>${esc(individualEarned)}</td><td>${esc(companyEarned)}</td>
+          <td><b>${esc(totalEarned)}</b></td><td>${esc(calculatedPayout)}</td>
+          <td><b>${esc(finalPayout)}</b></td><td><b>${esc(state.final.rating)}</b></td>
+        </tr></tbody>
+      </table>
+    </div>
   </div>`;
 }
 function reviewHtml(){
