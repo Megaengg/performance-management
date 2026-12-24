@@ -1145,64 +1145,187 @@ async function paRefreshInBackground(act, payload, k, token, startedAt){
     state.cacheOnly = true; loadPeriod();
   }catch(e){}
 }
+
 async function loadPeriod(){
   const token = ++state.loadToken;
-  state.phase = 'loading'; resetData(); renderPage();
+  state.phase = 'loading';
+  resetData();
+  renderPage();
   setStatus('Loading your ' + state.quarter + ' ' + state.year + ' appraisal…', null);
+
   try{
-    const act = state.mode === 'team' ? 'mgr_load' : state.mode === 'admin' ? 'admin_load' : state.mode === 'hod' ? 'hod_load' : 'load';
+    const act = state.mode === 'team' ? 'mgr_load' :
+                state.mode === 'admin' ? 'admin_load' :
+                state.mode === 'hod' ? 'hod_load' : 'load';
+
     const payload = { quarter:state.quarter, year:state.year };
     if(!isOwnMode()) payload.target = state.target;
-    const ck = paCacheKey(act, payload), cached = paCacheGet(ck), startedAt = Date.now();
+
+    const ck = paCacheKey(act, payload);
+    const cached = paCacheGet(ck);
+    const startedAt = Date.now();
     let r;
-    if(cached){ r = cached; if(!state.cacheOnly) paRefreshInBackground(act, payload, ck, token, startedAt); }
-    else { r = await call(act, payload); paCachePut(ck, r); }
+
+    if(cached){
+      r = cached;
+      if(!state.cacheOnly) paRefreshInBackground(act, payload, ck, token, startedAt);
+    }else{
+      r = await call(act, payload);
+      paCachePut(ck, r);
+    }
+
     state.cacheOnly = false;
     if(token !== state.loadToken) return;
-    if(isOwnMode()){ if(r.employee){ const keep = { is_manager:state.me.is_manager, is_admin:state.me.is_admin, is_hod:state.me.is_hod }; state.me = Object.assign(state.me || {}, r.employee); Object.assign(state.me, keep); } }
-    else { state.subject = r.employee || {}; fillProfile(state.subject); }
-    state.mgrDone = !!r.mgr_done; state.finalDone = !!r.final_done; state.hodDone = !!r.hod_done; state.serverVersion = r.version || '';
-    state.phase = r.phase; state.revisionNumber = Number(r.revision_number || 0); state.revisionLabel = r.revision_label || (state.quarter + (state.revisionNumber > 0 ? '-R' + state.revisionNumber : '')); state.revisionMode = false;
-    state.kras = (r.kras || []).map(k => ({ id:nid('k'), recId:String(k.id), name:k.name, description:k.description, weightage:num(k.weightage),
-      goals:(k.goals || []).map(g => ({ id:nid('g'), recId:String(g.id), name:g.name, raw:String(g.html || ''), html:richFromServer(g.html, g.name), weightage:num(g.weightage), achievement:g.achievement || '',
-        selfRating:g.self_rating || '', apprRating:g.appraiser_rating || '' })) }));
-    state.attributes = (r.attributes || []).map(a => ({ id:nid('a'), recId:String(a.id), name:a.name, weightage:num(a.weightage), rating:a.rating || '', apprRating:a.appraiser_rating || '' }));
+
+    if(isOwnMode()){
+      if(r.employee){
+        const keep = {
+          is_manager:state.me.is_manager,
+          is_admin:state.me.is_admin,
+          is_hod:state.me.is_hod
+        };
+        state.me = Object.assign(state.me || {}, r.employee);
+        Object.assign(state.me, keep);
+      }
+    }else{
+      state.subject = r.employee || {};
+      fillProfile(state.subject);
+    }
+
+    state.mgrDone = !!r.mgr_done;
+    state.hodDone = !!r.hod_done;
+    state.serverVersion = r.version || '';
+
+    state.phase = r.phase;
+    state.revisionNumber = Number(r.revision_number || 0);
+    state.revisionLabel = r.revision_label ||
+      (state.quarter + (state.revisionNumber > 0 ? '-R' + state.revisionNumber : ''));
+    state.revisionMode = false;
+
+    state.kras = (r.kras || []).map(k => ({
+      id:nid('k'),
+      recId:String(k.id),
+      name:k.name,
+      description:k.description,
+      weightage:num(k.weightage),
+      goals:(k.goals || []).map(g => ({
+        id:nid('g'),
+        recId:String(g.id),
+        name:g.name,
+        raw:String(g.html || ''),
+        html:richFromServer(g.html, g.name),
+        weightage:num(g.weightage),
+        achievement:g.achievement || '',
+        selfRating:g.self_rating || '',
+        apprRating:g.appraiser_rating || ''
+      }))
+    }));
+
+    state.attributes = (r.attributes || []).map(a => ({
+      id:nid('a'),
+      recId:String(a.id),
+      name:a.name,
+      weightage:num(a.weightage),
+      rating:a.rating || '',
+      apprRating:a.appraiser_rating || ''
+    }));
+
     // Legacy records with zero/missing Weightage1 must not lose the 20% role share.
     if(state.attributes.length && state.attributes.every(a => !(Number(a.weightage) > 0))){
       const fixed = splitEven(ROLE_SHARE, state.attributes.length);
       state.attributes.forEach((a,i) => a.weightage = fixed[i]);
     }
+
     // On legacy quarters, recover zero Role Attribute weights for display.
-    if(state.attributes.length && state.attributes.every(a=>!(Number(a.weightage)>0))){
-      const weights=splitEven(ROLE_SHARE,state.attributes.length);
-      state.attributes.forEach((a,i)=>a.weightage=weights[i]);
+    if(state.attributes.length && state.attributes.every(a => !(Number(a.weightage) > 0))){
+      const weights = splitEven(ROLE_SHARE, state.attributes.length);
+      state.attributes.forEach((a,i) => a.weightage = weights[i]);
     }
-    state.training = (r.training || []).map(t => ({ id:nid('t'), saved:true, need:t.need, benefit:t.benefit, fulfilled:t.fulfilled }));
+
+    state.training = (r.training || []).map(t => ({
+      id:nid('t'),
+      saved:true,
+      need:t.need,
+      benefit:t.benefit,
+      fulfilled:t.fulfilled
+    }));
+
     const rv = r.review || {};
-    state.texts = { facilitating:rv.facilitating || '', constraining:rv.constraining || '', outstanding:rv.outstanding || '', comments:rv.comments || '', learnings:rv.learnings || '' };
+
+    // Detect final approval after review data has been loaded.
+    state.finalDone = !!r.final_done ||
+      !!String(rv.final_rating || '').trim();
+
+    state.texts = {
+      facilitating:rv.facilitating || '',
+      constraining:rv.constraining || '',
+      outstanding:rv.outstanding || '',
+      comments:rv.comments || '',
+      learnings:rv.learnings || ''
+    };
+
     state.overallRating = rv.overall || '';
     state.reviewStatus = rv.status || '';
-    state.managerRemark = rv.manager_remark || ''; state.managerScore = rv.manager_score || ''; state.selfScoreSaved = rv.final_score || '';
-    state.final = { rating:rv.final_rating || '', payout:rv.final_payout || '', remark:rv.final_remark || '', by:rv.approved_by || '' };
-    let savedCo = ''; try{ savedCo = localStorage.getItem(companyKey()) || ''; }catch(e){}
+
+    state.managerRemark = rv.manager_remark || '';
+    state.managerScore = rv.manager_score || '';
+    state.selfScoreSaved = rv.final_score || '';
+
+    state.final = {
+      rating:rv.final_rating || '',
+      payout:rv.final_payout || '',
+      remark:rv.final_remark || '',
+      by:rv.approved_by || ''
+    };
+
+    let savedCo = '';
+    try{
+      savedCo = localStorage.getItem(companyKey()) || '';
+    }catch(e){}
+
     const emp = r.employee || {};
-    state.hod = { company:rv.company_score || ((state.mode === 'hod' || state.mode === 'admin') && !r.final_done ? savedCo : ''), ips:(r.final_done && rv.weighted_score) ? rv.weighted_score : '', weighted:rv.weighted_score || '', remark:rv.hod_remark || '', by:rv.hod_by || '',
-                  yv:emp.yearly_variable || '', ep:emp.emp_pct || '', cp:emp.comp_pct || '',
-                  eligible:rv.eligible || '', empVar:rv.emp_var || '', compVar:rv.comp_var || '', payout:rv.payout || '' };
+
+    state.hod = {
+      company:rv.company_score ||
+        ((state.mode === 'hod' || state.mode === 'admin') && !state.finalDone ? savedCo : ''),
+      ips:(state.finalDone && rv.weighted_score) ? rv.weighted_score : '',
+      weighted:rv.weighted_score || '',
+      remark:rv.hod_remark || '',
+      by:rv.hod_by || '',
+      yv:emp.yearly_variable || '',
+      ep:emp.emp_pct || '',
+      cp:emp.comp_pct || '',
+      eligible:rv.eligible || '',
+      empVar:rv.emp_var || '',
+      compVar:rv.comp_var || '',
+      payout:rv.payout || ''
+    };
+
     state.final.payoutEdited = false;
-    if(state.mode === 'admin' && !r.final_done && state.final.payout === '' && r.mgr_done){ const c0 = hodCalc(); if(varSetupOk()) state.final.payout = String(c0.payout); }
-    state.legacyPaf = currentTemplate() === 'qpa' && state.kras.some(k => (k.goals || []).some(g => String(g.raw || '').startsWith('[PAF]')));
+
+    if(state.mode === 'admin' && !state.finalDone &&
+       state.final.payout === '' && r.mgr_done){
+      const c0 = hodCalc();
+      if(varSetupOk()) state.final.payout = String(c0.payout);
+    }
+
+    state.legacyPaf = currentTemplate() === 'qpa' &&
+      state.kras.some(k => (k.goals || []).some(g =>
+        String(g.raw || '').startsWith('[PAF]')));
+
     if(isQpa()){
       if(state.phase === 'targets'){
         const qpaDraftRestored = restoreDraft();
-        if(!qpaDraftRestored || !state.kras.length || !state.kras.every(k => k.qi !== undefined)){
+
+        if(!qpaDraftRestored || !state.kras.length ||
+           !state.kras.every(k => k.qi !== undefined)){
           initQpa();
         }
+
         /* Always check Zoho for the previous quarter's agreed-next-quarter plan.
            qpaPrefillPrev will preserve any non-empty local draft values. */
         qpaPrefillPrev(token);
-      }
-      else {
+      }else{
         readQpaFromServer(rv);
         if(state.phase === 'rating' && state.mode !== 'view') restoreDraft();
       }
@@ -1210,32 +1333,74 @@ async function loadPeriod(){
     else if(isLeader()){
       await loadPlanQuestions();
       if(token !== state.loadToken) return;
-      if(state.phase === 'targets'){ if(!restoreDraft() || !state.ldp) initLeader(); }
-      else readLeaderFromServer();
+
+      if(state.phase === 'targets'){
+        if(!restoreDraft() || !state.ldp) initLeader();
+      }else{
+        readLeaderFromServer();
+      }
     }
     else if(isProject()){
-      if(state.phase === 'targets'){ if(!restoreDraft() || !state.kras.length || !state.kras.every(k => k.kpi) || !state.paf) initProject(); }
-      else { readProjectFromServer(); if(state.phase === 'rating' && state.mode !== 'view') restoreDraft(); }
+      if(state.phase === 'targets'){
+        if(!restoreDraft() || !state.kras.length ||
+           !state.kras.every(k => k.kpi) || !state.paf){
+          initProject();
+        }
+      }else{
+        readProjectFromServer();
+        if(state.phase === 'rating' && state.mode !== 'view') restoreDraft();
+      }
     }
-    else if(state.phase === 'targets'){ if(!restoreDraft()) addKRA(true); if(!state.attributes.length) addDefaultAttrs(); }
-    else if(state.phase === 'rating' && state.mode !== 'view'){ restoreDraft(); }
+    else if(state.phase === 'targets'){
+      if(!restoreDraft()) addKRA(true);
+      if(!state.attributes.length) addDefaultAttrs();
+    }
+    else if(state.phase === 'rating' && state.mode !== 'view'){
+      restoreDraft();
+    }
+
     renderPage();
+
     if(!isOwnMode()){
-      const canMgr = state.mode === 'team' && state.phase === 'done' && !state.mgrDone && !state.finalDone;
-      const canAdm = state.mode === 'admin' && state.mgrDone && !state.finalDone;
+      const canMgr = state.mode === 'team' &&
+        state.phase === 'done' && !state.mgrDone && !state.finalDone;
+
+      const canAdm = state.mode === 'admin' &&
+        state.mgrDone && !state.finalDone;
+
       const canHod = canHodNow();
-      setStatus(canMgr ? 'Give your Manager Rating for every task and role attribute, then click Submit Manager Rating.' : canHod ? 'Enter the company score, check the variable pay, then click Submit HOD Review.' : canAdm ? 'Check / change the % values and Company performance %, choose the final rating, then click Approve & Finalize.' : 'View only.', true);
+
+      setStatus(
+        canMgr
+          ? 'Give your Manager Rating for every task and role attribute, then click Submit Manager Rating.'
+          : canHod
+          ? 'Enter the company score, check the variable pay, then click Submit HOD Review.'
+          : canAdm
+          ? 'Check / change the % values and Company performance %, choose the final rating, then click Approve & Finalize.'
+          : 'View only.',
+        true
+      );
       return;
     }
-    setStatus({ targets:isQpa() ? 'Step 1 — enter the quarterly target for every KRA, then click Submit Targets.' : 'Step 1 — add your Targets (KRA) and tasks, then click Submit Targets.',
-                rating:isQpa() ? 'Step 2 — enter actual achievement and ratings, answer the questions, then click Submit Self Rating.' : 'Step 2 — fill achievement and self rating for each task, then click Submit Self Rating.',
-                done:'This appraisal is complete. You can download the PDF.' }[state.phase] || 'Ready.', true);
+
+    setStatus({
+      targets:isQpa()
+        ? 'Step 1 — enter the quarterly target for every KRA, then click Submit Targets.'
+        : 'Step 1 — add your Targets (KRA) and tasks, then click Submit Targets.',
+      rating:isQpa()
+        ? 'Step 2 — enter actual achievement and ratings, answer the questions, then click Submit Self Rating.'
+        : 'Step 2 — fill achievement and self rating for each task, then click Submit Self Rating.',
+      done:'This appraisal is complete. You can download the PDF.'
+    }[state.phase] || 'Ready.', true);
+
   }catch(err){
     if(token !== state.loadToken) return;
-    state.phase = 'error'; renderPage();
+    state.phase = 'error';
+    renderPage();
     setStatus('❌ ' + err.message, false);
   }
 }
+
 function resetData(){
   state.paf = { a:{}, t:{} }; state.ldp = { a:{} }; state.qpa = qpaBlank(); state.qpam = qpaMBlank(); state.legacyPaf = false; state.qpaPrefilled = '';
   state.hodDone = false; state.hod = { company:'', ips:'', weighted:'', remark:'', by:'', yv:'', ep:'', cp:'', eligible:'', empVar:'', compVar:'', payout:'' };
