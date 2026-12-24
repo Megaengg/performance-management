@@ -1179,6 +1179,10 @@ async function loadPeriod(){
     }
     state.training = (r.training || []).map(t => ({ id:nid('t'), saved:true, need:t.need, benefit:t.benefit, fulfilled:t.fulfilled }));
     const rv = r.review || {};
+    // Some employee-view responses include Final_Rating in review but omit the
+    // separate final_done flag. Final_Rating is written only when Super Admin
+    // completes approval, so use it as a reliable approval fallback.
+    state.finalDone = !!r.final_done || !!String(rv.final_rating || '').trim();
     state.texts = { facilitating:rv.facilitating || '', constraining:rv.constraining || '', outstanding:rv.outstanding || '', comments:rv.comments || '', learnings:rv.learnings || '' };
     state.overallRating = rv.overall || '';
     state.reviewStatus = rv.status || '';
@@ -3971,6 +3975,3 @@ window.addEventListener('beforeunload', e => { saveDraft(); if(state.busy){ e.pr
 </script>
 </body>
 </html>
-
-
-
