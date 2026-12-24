@@ -3574,8 +3574,7 @@ function periodHtml(){
   </div>`;
 }
 function finalReviewSummaryHtml(){
-  // Display-only summary at the bottom of My Appraisals.
-  // Values are populated from the saved Review_Report; approval fields remain Pending until approved.
+  if(!state.finalDone) return '';
   const employee = state.me || state.subject || {};
   const name = employee.name || state.target || '—';
   const department = employee.department || '—';
@@ -3586,12 +3585,12 @@ function finalReviewSummaryHtml(){
   const companyEarned = state.hod.company !== '' ? fmt(state.hod.company) + '%' : '—';
   const totalEarned = state.hod.payout !== '' ? money(state.hod.payout) : '—';
   const calculatedPayout = state.hod.payout !== '' ? money(state.hod.payout) : '—';
-  const finalPayout = state.finalDone && state.final.payout !== '' ? money(state.final.payout) : (state.finalDone ? calculatedPayout : 'Pending');
-  const finalRating = state.finalDone && state.final.rating ? state.final.rating : 'Pending';
+  const finalPayout = state.final.payout !== '' ? money(state.final.payout) : calculatedPayout;
+  const finalRating = state.final.rating ? state.final.rating : '';
   return `<div class="section" id="finalReviewSummary">
     <div class="section-head">
       <h2>Final Appraisal Summary</h2>
-      <span class="weight-badge" style="${state.finalDone ? 'border-color:var(--green);color:var(--green);background:#EAF7F0;' : 'border-color:#D97706;color:#92400E;background:#FFFBEB;'}">${state.finalDone ? 'Approved' : 'Awaiting final approval'}</span>
+      <span class="weight-badge" style="border-color:var(--green);color:var(--green);background:#EAF7F0;">Approved</span>
     </div>
     <div style="overflow-x:auto;">
       <table class="q-table" style="min-width:1250px;">
