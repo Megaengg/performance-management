@@ -997,7 +997,8 @@ function showMenu(){
   show('teamCard', !!(state.me && state.me.is_manager)); show('adminCard', !!(state.me && state.me.is_admin)); show('hodCard', false); show('diagCard', !!(state.me && state.me.is_admin)); applyMenuTemplate();
   show('choiceView', true); show('menuBtn', false); show('footerBar', false);
   show('yearBox', false); show('quarterRow', false); show('periodChips', false);
-  document.getElementById('stepBanner').innerHTML = '';document.getElementById('pageBody').innerHTML = '';
+  document.getElementById('stepBanner').innerHTML = '';
+  document.getElementById('pageBody').innerHTML = '';
   window.scrollTo(0,0);
   renderMenuBadges();
   refreshPeriods();                       // background — menu stays instant
@@ -1160,10 +1161,7 @@ async function loadPeriod(){
     if(token !== state.loadToken) return;
     if(isOwnMode()){ if(r.employee){ const keep = { is_manager:state.me.is_manager, is_admin:state.me.is_admin, is_hod:state.me.is_hod }; state.me = Object.assign(state.me || {}, r.employee); Object.assign(state.me, keep); } }
     else { state.subject = r.employee || {}; fillProfile(state.subject); }
-   state.mgrDone = !!r.mgr_done;
-state.finalDone = !!r.final_done || !!String(rv.final_rating || '').trim();
-state.hodDone = !!r.hod_done;
-state.serverVersion = r.version || '';
+    state.mgrDone = !!r.mgr_done; state.finalDone = !!r.final_done; state.hodDone = !!r.hod_done; state.serverVersion = r.version || '';
     state.phase = r.phase; state.revisionNumber = Number(r.revision_number || 0); state.revisionLabel = r.revision_label || (state.quarter + (state.revisionNumber > 0 ? '-R' + state.revisionNumber : '')); state.revisionMode = false;
     state.kras = (r.kras || []).map(k => ({ id:nid('k'), recId:String(k.id), name:k.name, description:k.description, weightage:num(k.weightage),
       goals:(k.goals || []).map(g => ({ id:nid('g'), recId:String(g.id), name:g.name, raw:String(g.html || ''), html:richFromServer(g.html, g.name), weightage:num(g.weightage), achievement:g.achievement || '',
@@ -1181,10 +1179,6 @@ state.serverVersion = r.version || '';
     }
     state.training = (r.training || []).map(t => ({ id:nid('t'), saved:true, need:t.need, benefit:t.benefit, fulfilled:t.fulfilled }));
     const rv = r.review || {};
-    // Some employee-view responses include Final_Rating in review but omit the
-    // separate final_done flag. Final_Rating is written only when Super Admin
-    // completes approval, so use it as a reliable approval fallback.
-    state.finalDone = !!r.final_done || !!String(rv.final_rating || '').trim();
     state.texts = { facilitating:rv.facilitating || '', constraining:rv.constraining || '', outstanding:rv.outstanding || '', comments:rv.comments || '', learnings:rv.learnings || '' };
     state.overallRating = rv.overall || '';
     state.reviewStatus = rv.status || '';
@@ -1508,6 +1502,7 @@ function renderPage(){
     body.innerHTML = `<div style="margin-bottom:12px;"><button class="small" onclick="backToQueue()">← Back to list</button></div>` +
       (state.phase === 'done' ? reviewHtml() : `<div class="section notice"><h3>Self rating not submitted yet</h3><p>This employee has not submitted the self rating for ${state.quarter} ${state.year}.</p></div>`);
     placeRoleAttributesLast();
+    if(state.finalDone) body.insertAdjacentHTML('beforeend', finalReviewSummaryHtml());
     if(state.mode === 'admin' && state.phase === 'done') body.insertAdjacentHTML('beforeend', reopenHtml());
     if(state.mode === 'admin'){
       const role = body.querySelector('[data-role-section="true"]');
@@ -1554,8 +1549,9 @@ function renderPage(){
       ? projectHtml({ edit:false, self:isDone ? 'ro' : 'hide', mgr:pafShowMgr() ? 'ro' : 'hide', own:true }) + (!isDone ? `<div class="section notice"><h3>Need to change something?</h3><p>You can revise this form until you submit your self rating.</p><button class="solid" onclick="startProjectRevision()">Revise this form</button></div>` : '')
       : ratingHtml(true));
     placeRoleAttributesLast();
-    // Show the final summary in My Appraisals only after Super Admin approval.
-    if(state.finalDone) body.insertAdjacentHTML('beforeend', finalReviewSummaryHtml());
+    // My Appraisals always shows the summary table at the bottom.
+    // Until Super Admin approval, approval-only values are marked Pending.
+    body.insertAdjacentHTML('beforeend', finalReviewSummaryHtml());
     renderScores(); renderOverall();
     return;
   }
@@ -1563,6 +1559,7 @@ function renderPage(){
     : state.phase === 'targets' ? targetsHtml()
     : (state.phase === 'done' ? `<div class="lock-note">🔒 <div><b>${state.revisionLabel || state.quarter} ${state.year} is submitted and locked.</b> Nothing can be changed — you can only view it and download the PDF.</div></div>` : '') + ratingHtml(state.phase === 'done');
   placeRoleAttributesLast();
+  if(state.finalDone) body.insertAdjacentHTML('beforeend', finalReviewSummaryHtml());
   renderScores(); renderOverall();
 }
 async function startAppraisalRevision(){
@@ -1997,7 +1994,8 @@ function refreshPafSummary(){
     el.textContent = (s === null ? '—' : fmt(s)) + ' self' + (pafShowMgr() ? ' · ' + (m === null ? '—' : fmt(m)) + ' appraiser' : ''); });
 }
 function validateProject(){
-  for(const d of PROJECT_KPIS) if(JSON.stringify(pafKpiData(d)).length > PAF_MAX_JSON) return `KPI "${d.name}": the answers are too long — please shorten them.`;return '';
+  for(const d of PROJECT_KPIS) if(JSON.stringify(pafKpiData(d)).length > PAF_MAX_JSON) return `KPI "${d.name}": the answers are too long — please shorten them.`;
+  return '';
 }
 /* budget table rows → Project_Budget form (one record per project) */
 function pafBudgetRows(){
@@ -2996,7 +2994,8 @@ function qdNext(rows, F){
     + qdWrap(F, qdTblOpen(F) + qdHead(hdr) + '<tbody>' + body + '</tbody></table>');
 }
 function qdReco(rows, F){
-  return qdWrap(F, qdTblOpen(F) + qdHead(rows[0].map(qdCell)) + '<tbody>' + rows.slice(1).map((r, i) => {const id = 'r' + (i + 1), cur = (state.qpam.rec || {})[id] || '', txt = qdT(r[1]);
+  return qdWrap(F, qdTblOpen(F) + qdHead(rows[0].map(qdCell)) + '<tbody>' + rows.slice(1).map((r, i) => {
+    const id = 'r' + (i + 1), cur = (state.qpam.rec || {})[id] || '', txt = qdT(r[1]);
     let v;
     if(txt.includes('☐')){ const opts = txt.split('☐').map(x => x.trim()).filter(Boolean);
       v = opts.map(op => F.M && !F.print ? `<label class="qd-radio"><input type="radio" name="rec_${id}" ${cur === op ? 'checked' : ''} onchange="setQpaRec('${id}','${op.replace(/'/g,'')}')"> ${esc(op)}</label>` : `<span class="qd-opt">${cur === op ? '☑' : '☐'} ${esc(op)}</span>`).join(''); }
@@ -3577,33 +3576,24 @@ function periodHtml(){
   </div>`;
 }
 function finalReviewSummaryHtml(){
-  // Display-only summary in employee My Appraisals after Super Admin approval.
-  if(state.mode !== 'view' || !state.finalDone) return '';
-
-  const employee = state.me || {};
-  const name = employee.name || '—';
+  // Display-only summary at the bottom of My Appraisals.
+  // Values are populated from the saved Review_Report; approval fields remain Pending until approved.
+  const employee = state.me || state.subject || {};
+  const name = employee.name || state.target || '—';
   const department = employee.department || '—';
-  const quarter = (state.revisionLabel || state.quarter || '—') + ' ' + (state.year || '');
-
-  const hasValue = value => value !== '' && value !== null && value !== undefined;
-  const showScore = value => hasValue(value) ? fmt(value) + '%' : '—';
-  const showMoney = value => hasValue(value) ? money(Number(value)) : '—';
-
-  const selfScore = showScore(state.selfScoreSaved);
-  const managerScore = showScore(state.managerScore);
-  const individualEarned = showMoney(state.hod.empVar);
-  const companyEarned = showMoney(state.hod.compVar);
-  const totalEarned = showMoney(state.hod.payout);
-  const calculatedPayout = showMoney(state.hod.payout);
-  const finalPayout = hasValue(state.final.payout)
-    ? showMoney(state.final.payout)
-    : calculatedPayout;
-  const finalRating = state.final.rating || '—';
-
-  return `<div class="section" id="finalReviewSummary" style="margin-top:24px;">
+  const quarter = (state.revisionLabel || state.quarter) + ' ' + state.year;
+  const selfScore = state.selfScoreSaved !== '' ? fmt(state.selfScoreSaved) : '—';
+  const managerScore = state.managerScore !== '' ? fmt(state.managerScore) : '—';
+  const individualEarned = state.hod.weighted !== '' ? fmt(state.hod.weighted) + '%' : '—';
+  const companyEarned = state.hod.company !== '' ? fmt(state.hod.company) + '%' : '—';
+  const totalEarned = state.hod.payout !== '' ? money(state.hod.payout) : '—';
+  const calculatedPayout = state.hod.payout !== '' ? money(state.hod.payout) : '—';
+  const finalPayout = state.finalDone && state.final.payout !== '' ? money(state.final.payout) : (state.finalDone ? calculatedPayout : 'Pending');
+  const finalRating = state.finalDone && state.final.rating ? state.final.rating : 'Pending';
+  return `<div class="section" id="finalReviewSummary">
     <div class="section-head">
       <h2>Final Appraisal Summary</h2>
-      <span class="weight-badge" style="border-color:var(--green);color:var(--green);background:#EAF7F0;">Approved</span>
+      <span class="weight-badge" style="${state.finalDone ? 'border-color:var(--green);color:var(--green);background:#EAF7F0;' : 'border-color:#D97706;color:#92400E;background:#FFFBEB;'}">${state.finalDone ? 'Approved' : 'Awaiting final approval'}</span>
     </div>
     <div style="overflow-x:auto;">
       <table class="q-table" style="min-width:1250px;">
@@ -3982,6 +3972,4 @@ window.addEventListener('beforeunload', e => { saveDraft(); if(state.busy){ e.pr
 </script>
 </body>
 </html>
-
-
 
