@@ -1146,6 +1146,7 @@ async function paRefreshInBackground(act, payload, k, token, startedAt){
   }catch(e){}
 }
 
+
 async function loadPeriod(){
   const token = ++state.loadToken;
   state.phase = 'loading';
@@ -1255,6 +1256,19 @@ async function loadPeriod(){
     // Detect final approval after review data has been loaded.
     state.finalDone = !!r.final_done ||
       !!String(rv.final_rating || '').trim();
+
+    // Temporary debugging: inspect values returned by Zoho Creator.
+    console.log('FINAL APPRAISAL DEBUG:', {
+      mode: state.mode,
+      quarter: state.quarter,
+      year: state.year,
+      finalDone: state.finalDone,
+      final_done: r.final_done,
+      final_rating: rv.final_rating,
+      final_payout: rv.final_payout,
+      approved_by: rv.approved_by,
+      review: rv
+    });
 
     state.texts = {
       facilitating:rv.facilitating || '',
@@ -1400,6 +1414,7 @@ async function loadPeriod(){
     setStatus('❌ ' + err.message, false);
   }
 }
+
 
 function resetData(){
   state.paf = { a:{}, t:{} }; state.ldp = { a:{} }; state.qpa = qpaBlank(); state.qpam = qpaMBlank(); state.legacyPaf = false; state.qpaPrefilled = '';
