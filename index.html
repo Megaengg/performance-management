@@ -1179,10 +1179,13 @@ async function loadPeriod(){
     }
     state.training = (r.training || []).map(t => ({ id:nid('t'), saved:true, need:t.need, benefit:t.benefit, fulfilled:t.fulfilled }));
     const rv = r.review || {};
-    state.finalDone = !!r.final_done ||
-      !!String(rv.final_rating || '').trim() ||
-      (String(rv.status || '').trim().toLowerCase() === 'approved' &&
-       !!String(rv.approved_by || '').trim());
+    // Final approval is confirmed by any persisted final-approval marker.
+    // Approved_By is an audit field written by the Super Admin save action.
+    const finalStatusText = String(rv.status || '').trim().toLowerCase();
+    const finalRatingText = String(rv.final_rating || '').trim();
+    const finalApprovedByText = String(rv.approved_by || '').trim();
+    state.finalDone = !!r.final_done || !!finalRatingText ||
+      !!finalApprovedByText || finalStatusText === 'approved';
     state.texts = { facilitating:rv.facilitating || '', constraining:rv.constraining || '', outstanding:rv.outstanding || '', comments:rv.comments || '', learnings:rv.learnings || '' };
     state.overallRating = rv.overall || '';
     state.reviewStatus = rv.status || '';
@@ -1553,7 +1556,7 @@ function renderPage(){
       ? projectHtml({ edit:false, self:isDone ? 'ro' : 'hide', mgr:pafShowMgr() ? 'ro' : 'hide', own:true }) + (!isDone ? `<div class="section notice"><h3>Need to change something?</h3><p>You can revise this form until you submit your self rating.</p><button class="solid" onclick="startProjectRevision()">Revise this form</button></div>` : '')
       : ratingHtml(true));
     placeRoleAttributesLast();
-    // Show the summary only after Super Admin final approval is saved in Zoho Creator.
+    // Show the Final Appraisal Summary only after Super Admin approval is confirmed.
     if(state.finalDone) body.insertAdjacentHTML('beforeend', finalReviewSummaryHtml());
     renderScores(); renderOverall();
     return;
@@ -3579,7 +3582,7 @@ function periodHtml(){
   </div>`;
 }
 function finalReviewSummaryHtml(){
-  // My Appraisals summary is visible only after a saved Super Admin final approval.
+  // Employee-only summary, visible only after the saved Super Admin final approval.
   if(state.mode !== 'view' || !state.finalDone) return '';
   const employee = state.me || state.subject || {};
   const name = employee.name || state.target || '—';
@@ -3587,7 +3590,6 @@ function finalReviewSummaryHtml(){
   const quarter = (state.revisionLabel || state.quarter) + ' ' + state.year;
   const selfScore = state.selfScoreSaved !== '' ? fmt(state.selfScoreSaved) : '—';
   const managerScore = state.managerScore !== '' ? fmt(state.managerScore) : '—';
-  // These are the saved variable-pay amounts, not the performance percentages.
   const individualEarned = state.hod.empVar !== '' ? money(state.hod.empVar) : '—';
   const companyEarned = state.hod.compVar !== '' ? money(state.hod.compVar) : '—';
   const totalEarned = state.hod.payout !== '' ? money(state.hod.payout) : '—';
@@ -3597,7 +3599,7 @@ function finalReviewSummaryHtml(){
   return `<div class="section" id="finalReviewSummary">
     <div class="section-head">
       <h2>Final Appraisal Summary</h2>
-      <span class="weight-badge">Approved</span>
+      <span class="weight-badge" style="border-color:var(--green);color:var(--green);background:#EAF7F0;">Approved</span>
     </div>
     <div style="overflow-x:auto;">
       <table class="q-table" style="min-width:1250px;">
@@ -3976,6 +3978,4 @@ window.addEventListener('beforeunload', e => { saveDraft(); if(state.busy){ e.pr
 </script>
 </body>
 </html>
-
-
 
