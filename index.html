@@ -3575,44 +3575,62 @@ function periodHtml(){
       : '<div class="empty">No appraisals in this period.</div>'}
   </div>`;
 }
+
 function finalReviewSummaryHtml(){
-  // Display-only summary at the bottom of My Appraisals.
-  // Values are populated from the saved Review_Report; approval fields remain Pending until approved.
+  // Display the summary only after final approval.
+  if(state.mode !== 'view' || !state.finalDone) return '';
+
   const employee = state.me || state.subject || {};
   const name = employee.name || state.target || '—';
   const department = employee.department || '—';
   const quarter = (state.revisionLabel || state.quarter) + ' ' + state.year;
+
   const selfScore = state.selfScoreSaved !== '' ? fmt(state.selfScoreSaved) : '—';
   const managerScore = state.managerScore !== '' ? fmt(state.managerScore) : '—';
   const individualEarned = state.hod.weighted !== '' ? fmt(state.hod.weighted) + '%' : '—';
   const companyEarned = state.hod.company !== '' ? fmt(state.hod.company) + '%' : '—';
   const totalEarned = state.hod.payout !== '' ? money(state.hod.payout) : '—';
   const calculatedPayout = state.hod.payout !== '' ? money(state.hod.payout) : '—';
-  const finalPayout = state.finalDone && state.final.payout !== '' ? money(state.final.payout) : (state.finalDone ? calculatedPayout : 'Pending');
-  const finalRating = state.finalDone && state.final.rating ? state.final.rating : 'Pending';
+
+  const finalPayout = state.final.payout !== ''
+    ? money(state.final.payout) : '—';
+
+  const finalRating = state.final.rating || '—';
+
   return `<div class="section" id="finalReviewSummary">
     <div class="section-head">
       <h2>Final Appraisal Summary</h2>
-      <span class="weight-badge" style="${state.finalDone ? 'border-color:var(--green);color:var(--green);background:#EAF7F0;' : 'border-color:#D97706;color:#92400E;background:#FFFBEB;'}">${state.finalDone ? 'Approved' : 'Awaiting final approval'}</span>
+      <span class="weight-badge" style="border-color:var(--green);color:var(--green);background:#EAF7F0;">
+        Approved
+      </span>
     </div>
     <div style="overflow-x:auto;">
       <table class="q-table" style="min-width:1250px;">
         <thead><tr>
-          <th>Employee</th><th>Department</th><th>Quarter</th><th>Self Score</th>
-          <th>Manager Score</th><th>Individual Earned</th><th>Company Earned</th>
-          <th>Total Earned</th><th>Calculated Payout</th><th>Final Payout</th><th>Final Rating</th>
+          <th>Employee</th><th>Department</th><th>Quarter</th>
+          <th>Self Score</th><th>Manager Score</th>
+          <th>Individual Earned</th><th>Company Earned</th>
+          <th>Total Earned</th><th>Calculated Payout</th>
+          <th>Final Payout</th><th>Final Rating</th>
         </tr></thead>
         <tbody><tr>
-          <td><b>${esc(name)}</b></td><td>${esc(department)}</td><td>${esc(quarter)}</td>
-          <td>${esc(selfScore)}</td><td>${esc(managerScore)}</td>
-          <td>${esc(individualEarned)}</td><td>${esc(companyEarned)}</td>
-          <td><b>${esc(totalEarned)}</b></td><td>${esc(calculatedPayout)}</td>
-          <td><b>${esc(finalPayout)}</b></td><td><b>${esc(finalRating)}</b></td>
+          <td><b>${esc(name)}</b></td>
+          <td>${esc(department)}</td>
+          <td>${esc(quarter)}</td>
+          <td>${esc(selfScore)}</td>
+          <td>${esc(managerScore)}</td>
+          <td>${esc(individualEarned)}</td>
+          <td>${esc(companyEarned)}</td>
+          <td><b>${esc(totalEarned)}</b></td>
+          <td>${esc(calculatedPayout)}</td>
+          <td><b>${esc(finalPayout)}</b></td>
+          <td><b>${esc(finalRating)}</b></td>
         </tr></tbody>
       </table>
     </div>
   </div>`;
 }
+
 function reviewHtml(){
   if(isLeader()) return leaderReviewHtml();
   if(isQpa()) return qpaReviewHtml();
