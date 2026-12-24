@@ -1161,7 +1161,7 @@ async function loadPeriod(){
     if(token !== state.loadToken) return;
     if(isOwnMode()){ if(r.employee){ const keep = { is_manager:state.me.is_manager, is_admin:state.me.is_admin, is_hod:state.me.is_hod }; state.me = Object.assign(state.me || {}, r.employee); Object.assign(state.me, keep); } }
     else { state.subject = r.employee || {}; fillProfile(state.subject); }
-    state.mgrDone = !!r.mgr_done; state.finalDone = !!r.final_done; state.hodDone = !!r.hod_done; state.serverVersion = r.version || '';
+    state.mgrDone = !!r.mgr_done; state.hodDone = !!r.hod_done; state.serverVersion = r.version || '';
     state.phase = r.phase; state.revisionNumber = Number(r.revision_number || 0); state.revisionLabel = r.revision_label || (state.quarter + (state.revisionNumber > 0 ? '-R' + state.revisionNumber : '')); state.revisionMode = false;
     state.kras = (r.kras || []).map(k => ({ id:nid('k'), recId:String(k.id), name:k.name, description:k.description, weightage:num(k.weightage),
       goals:(k.goals || []).map(g => ({ id:nid('g'), recId:String(g.id), name:g.name, raw:String(g.html || ''), html:richFromServer(g.html, g.name), weightage:num(g.weightage), achievement:g.achievement || '',
@@ -1179,6 +1179,10 @@ async function loadPeriod(){
     }
     state.training = (r.training || []).map(t => ({ id:nid('t'), saved:true, need:t.need, benefit:t.benefit, fulfilled:t.fulfilled }));
     const rv = r.review || {};
+    state.finalDone = !!r.final_done ||
+      !!String(rv.final_rating || '').trim() ||
+      (String(rv.status || '').trim().toLowerCase() === 'approved' &&
+       !!String(rv.approved_by || '').trim());
     state.texts = { facilitating:rv.facilitating || '', constraining:rv.constraining || '', outstanding:rv.outstanding || '', comments:rv.comments || '', learnings:rv.learnings || '' };
     state.overallRating = rv.overall || '';
     state.reviewStatus = rv.status || '';
@@ -1186,11 +1190,11 @@ async function loadPeriod(){
     state.final = { rating:rv.final_rating || '', payout:rv.final_payout || '', remark:rv.final_remark || '', by:rv.approved_by || '' };
     let savedCo = ''; try{ savedCo = localStorage.getItem(companyKey()) || ''; }catch(e){}
     const emp = r.employee || {};
-    state.hod = { company:rv.company_score || ((state.mode === 'hod' || state.mode === 'admin') && !r.final_done ? savedCo : ''), ips:(r.final_done && rv.weighted_score) ? rv.weighted_score : '', weighted:rv.weighted_score || '', remark:rv.hod_remark || '', by:rv.hod_by || '',
+    state.hod = { company:rv.company_score || ((state.mode === 'hod' || state.mode === 'admin') && !state.finalDone ? savedCo : ''), ips:(state.finalDone && rv.weighted_score) ? rv.weighted_score : '', weighted:rv.weighted_score || '', remark:rv.hod_remark || '', by:rv.hod_by || '',
                   yv:emp.yearly_variable || '', ep:emp.emp_pct || '', cp:emp.comp_pct || '',
                   eligible:rv.eligible || '', empVar:rv.emp_var || '', compVar:rv.comp_var || '', payout:rv.payout || '' };
     state.final.payoutEdited = false;
-    if(state.mode === 'admin' && !r.final_done && state.final.payout === '' && r.mgr_done){ const c0 = hodCalc(); if(varSetupOk()) state.final.payout = String(c0.payout); }
+    if(state.mode === 'admin' && !state.finalDone && state.final.payout === '' && r.mgr_done){ const c0 = hodCalc(); if(varSetupOk()) state.final.payout = String(c0.payout); }
     state.legacyPaf = currentTemplate() === 'qpa' && state.kras.some(k => (k.goals || []).some(g => String(g.raw || '').startsWith('[PAF]')));
     if(isQpa()){
       if(state.phase === 'targets'){
@@ -1549,9 +1553,8 @@ function renderPage(){
       ? projectHtml({ edit:false, self:isDone ? 'ro' : 'hide', mgr:pafShowMgr() ? 'ro' : 'hide', own:true }) + (!isDone ? `<div class="section notice"><h3>Need to change something?</h3><p>You can revise this form until you submit your self rating.</p><button class="solid" onclick="startProjectRevision()">Revise this form</button></div>` : '')
       : ratingHtml(true));
     placeRoleAttributesLast();
-    // My Appraisals always shows the summary table at the bottom.
-    // Until Super Admin approval, approval-only values are marked Pending.
-    body.insertAdjacentHTML('beforeend', finalReviewSummaryHtml());
+    // Show the summary only after Super Admin final approval is saved in Zoho Creator.
+    if(state.finalDone) body.insertAdjacentHTML('beforeend', finalReviewSummaryHtml());
     renderScores(); renderOverall();
     return;
   }
@@ -3576,24 +3579,25 @@ function periodHtml(){
   </div>`;
 }
 function finalReviewSummaryHtml(){
-  // Display-only summary at the bottom of My Appraisals.
-  // Values are populated from the saved Review_Report; approval fields remain Pending until approved.
+  // My Appraisals summary is visible only after a saved Super Admin final approval.
+  if(state.mode !== 'view' || !state.finalDone) return '';
   const employee = state.me || state.subject || {};
   const name = employee.name || state.target || '—';
   const department = employee.department || '—';
   const quarter = (state.revisionLabel || state.quarter) + ' ' + state.year;
   const selfScore = state.selfScoreSaved !== '' ? fmt(state.selfScoreSaved) : '—';
   const managerScore = state.managerScore !== '' ? fmt(state.managerScore) : '—';
-  const individualEarned = state.hod.weighted !== '' ? fmt(state.hod.weighted) + '%' : '—';
-  const companyEarned = state.hod.company !== '' ? fmt(state.hod.company) + '%' : '—';
+  // These are the saved variable-pay amounts, not the performance percentages.
+  const individualEarned = state.hod.empVar !== '' ? money(state.hod.empVar) : '—';
+  const companyEarned = state.hod.compVar !== '' ? money(state.hod.compVar) : '—';
   const totalEarned = state.hod.payout !== '' ? money(state.hod.payout) : '—';
   const calculatedPayout = state.hod.payout !== '' ? money(state.hod.payout) : '—';
-  const finalPayout = state.finalDone && state.final.payout !== '' ? money(state.final.payout) : (state.finalDone ? calculatedPayout : 'Pending');
-  const finalRating = state.finalDone && state.final.rating ? state.final.rating : 'Pending';
+  const finalPayout = state.final.payout !== '' ? money(state.final.payout) : calculatedPayout;
+  const finalRating = state.final.rating || '—';
   return `<div class="section" id="finalReviewSummary">
     <div class="section-head">
       <h2>Final Appraisal Summary</h2>
-      <span class="weight-badge" style="${state.finalDone ? 'border-color:var(--green);color:var(--green);background:#EAF7F0;' : 'border-color:#D97706;color:#92400E;background:#FFFBEB;'}">${state.finalDone ? 'Approved' : 'Awaiting final approval'}</span>
+      <span class="weight-badge">Approved</span>
     </div>
     <div style="overflow-x:auto;">
       <table class="q-table" style="min-width:1250px;">
@@ -3860,7 +3864,7 @@ async function submitFinal(){
     }
   }
   busyOverlay(null); lock(false);
-  if(saved){ await loadPeriod(); setStatus('✅ Appraisal approved and final. The employee has been emailed.', true); }
+  if(saved){ paCacheClear(); await loadPeriod(); setStatus('✅ Appraisal approved and final. The employee has been emailed.', true); }
   else setStatus('❌ ' + errMsg, false);
 }
 
@@ -3972,5 +3976,6 @@ window.addEventListener('beforeunload', e => { saveDraft(); if(state.busy){ e.pr
 </script>
 </body>
 </html>
+
 
 
