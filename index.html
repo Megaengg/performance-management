@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -359,11 +358,6 @@
       <div class="ic">👥</div>
       <h3>Team Ratings</h3>
       <p>Manager: see your team's appraisals. Their self rating is locked — give your Manager Rating for every task and role attribute.</p>
-    </div>
-    <div class="choice-card hod hidden" id="hodCard" onclick="chooseHod()">
-      <div class="ic">🏢</div>
-      <h3>HOD Review</h3>
-      <p>HOD: see every employee's appraisal after the manager rating. Enter the company score — the quarter's variable pay is calculated for you.</p>
     </div>
     <div class="choice-card adm hidden" id="diagCard" onclick="chooseDiag()" style="border-top-color:#475569;">
       <div class="ic">🔧</div>
@@ -995,15 +989,8 @@ function showMenu(){
   saveDraft();
   state.mode = 'menu'; state.loadToken++; state.phase = 'menu'; resetData();
   state.target = null; state.subject = null; fillProfile(state.me);
-  const role = state.me || {};
-  const isAdmin = !!role.is_admin;
-  const isHod = !!role.is_hod || isAdmin;
-  const isManager = !!role.is_manager || isHod;
-  /* Role-based menu: all employees get the three default cards; managers get Team Ratings; HODs get HOD Review; Super Admin-only tools stay restricted. */
-  show('newCard', true); show('rateCard', true);
-  show('teamCard', isManager); show('hodCard', isHod);
-  show('adminCard', isAdmin); show('diagCard', isAdmin);
-  applyMenuTemplate();
+  const roleHod = !!(state.me && state.me.is_hod); const roleManager = !!(state.me && state.me.is_manager); const roleAdmin = !!(state.me && state.me.is_admin);
+  show('teamCard', roleManager || roleHod || roleAdmin); show('adminCard', roleHod || roleAdmin); show('diagCard', roleHod || roleAdmin); applyMenuTemplate();
   show('choiceView', true); show('menuBtn', false); show('footerBar', false);
   show('yearBox', false); show('quarterRow', false); show('periodChips', false);
   document.getElementById('stepBanner').innerHTML = '';
@@ -1202,7 +1189,7 @@ async function loadPeriod(){
     state.final = { rating:rv.final_rating || '', payout:rv.final_payout || '', remark:rv.final_remark || '', by:rv.approved_by || '' };
     let savedCo = ''; try{ savedCo = localStorage.getItem(companyKey()) || ''; }catch(e){}
     const emp = r.employee || {};
-    state.hod = { company:rv.company_score || ((state.mode === 'hod' || state.mode === 'admin') && !state.finalDone ? savedCo : ''), companyLocked:!!rv.company_score_locked, ips:(state.finalDone && rv.weighted_score) ? rv.weighted_score : '', weighted:rv.weighted_score || '', remark:rv.hod_remark || '', by:rv.hod_by || '',
+    state.hod = { company:rv.company_score || ((state.mode === 'hod' || state.mode === 'admin') && !state.finalDone ? savedCo : ''), ips:(state.finalDone && rv.weighted_score) ? rv.weighted_score : '', weighted:rv.weighted_score || '', remark:rv.hod_remark || '', by:rv.hod_by || '',
                   yv:emp.yearly_variable || '', ep:emp.emp_pct || '', cp:emp.comp_pct || '',
                   eligible:rv.eligible || '', empVar:rv.emp_var || '', compVar:rv.comp_var || '', payout:rv.payout || '' };
     state.final.payoutEdited = false;
@@ -3760,7 +3747,7 @@ function hodBoxHtml(canEdit){
       <tr><td>Company % (Individual + Company = 100)</td><td>${canEdit ? inp('cp', state.hod.cp, 'e.g. 10', 'max="100"') + ' %' : (state.hod.cp !== '' ? fmt(c.cp) + '%' : 'Not configured')}</td></tr>
       <tr><td>Individual component target = quarterly target × Individual %</td><td>${ro('vIT', money(c.empPart))}</td></tr>
       <tr><td>Company component target = quarterly target × Company %</td><td>${ro('vCT', money(c.compPart))}</td></tr>
-      <tr><td>Company performance % ${canEdit && !state.hod.companyLocked ? '<span class="req">*</span>' : ''}</td><td>${canEdit && !state.hod.companyLocked ? inp('company', state.hod.company, 'e.g. 90', 'max="100"') + ' %' : (state.hod.company !== '' ? '<b>' + esc(state.hod.company) + '%</b>' + (state.hod.companyLocked ? ' <span style="font-size:10px;color:#0E7490;">(locked for this quarter)</span>' : '') : '—')}</td></tr>
+      <tr><td>Company performance % ${canEdit ? '<span class="req">*</span>' : ''}</td><td>${canEdit ? inp('company', state.hod.company, 'e.g. 90', 'max="100"') + ' %' : (state.hod.company !== '' ? esc(state.hod.company) + '%' : '—')}</td></tr>
       <tr><td>Appraisal payout eligibility (individual performance)</td><td>${ro('hodEligibility', fmt(c.eligibilityPct) + '%')}</td></tr>
       <tr><td>Individual variable = eligible quarter payout × Individual %</td><td>${ro('hodEmpVar', money(shown.empVar))}</td></tr>
       <tr><td>Company variable = eligible quarter payout × Company %</td><td>${ro('hodCompVar', money(shown.compVar))}</td></tr>
@@ -3774,7 +3761,6 @@ function hodBoxHtml(canEdit){
   </div>`;
 }
 function setHod(f, v){
-  if(f === 'company' && state.hod.companyLocked) return;
   state.hod[f] = v;
   const setVal = (id, t) => { const el = document.getElementById(id); if(el) el.value = t; };
   if(f === 'ep' && v !== '' && !isNaN(Number(v))){ state.hod.cp = String(r2(100 - Number(v))); setVal('in_cp', state.hod.cp); }
