@@ -1549,9 +1549,8 @@ function renderPage(){
       ? projectHtml({ edit:false, self:isDone ? 'ro' : 'hide', mgr:pafShowMgr() ? 'ro' : 'hide', own:true }) + (!isDone ? `<div class="section notice"><h3>Need to change something?</h3><p>You can revise this form until you submit your self rating.</p><button class="solid" onclick="startProjectRevision()">Revise this form</button></div>` : '')
       : ratingHtml(true));
     placeRoleAttributesLast();
-    // My Appraisals always shows the summary table at the bottom.
-    // Until Super Admin approval, approval-only values are marked Pending.
-    body.insertAdjacentHTML('beforeend', finalReviewSummaryHtml());
+    // Show the final summary in My Appraisals only after Super Admin approval.
+    if(state.finalDone) body.insertAdjacentHTML('beforeend', finalReviewSummaryHtml());
     renderScores(); renderOverall();
     return;
   }
@@ -3576,8 +3575,8 @@ function periodHtml(){
   </div>`;
 }
 function finalReviewSummaryHtml(){
-  // Display-only summary at the bottom of My Appraisals.
-  // Values are populated from the saved Review_Report; approval fields remain Pending until approved.
+  // Display-only summary at the bottom of My Appraisals, after final approval only.
+  if(!state.finalDone) return '';
   const employee = state.me || state.subject || {};
   const name = employee.name || state.target || '—';
   const department = employee.department || '—';
@@ -3588,12 +3587,12 @@ function finalReviewSummaryHtml(){
   const companyEarned = state.hod.company !== '' ? fmt(state.hod.company) + '%' : '—';
   const totalEarned = state.hod.payout !== '' ? money(state.hod.payout) : '—';
   const calculatedPayout = state.hod.payout !== '' ? money(state.hod.payout) : '—';
-  const finalPayout = state.finalDone && state.final.payout !== '' ? money(state.final.payout) : (state.finalDone ? calculatedPayout : 'Pending');
-  const finalRating = state.finalDone && state.final.rating ? state.final.rating : 'Pending';
+  const finalPayout = state.final.payout !== '' ? money(state.final.payout) : calculatedPayout;
+  const finalRating = state.final.rating || '—';
   return `<div class="section" id="finalReviewSummary">
     <div class="section-head">
       <h2>Final Appraisal Summary</h2>
-      <span class="weight-badge" style="${state.finalDone ? 'border-color:var(--green);color:var(--green);background:#EAF7F0;' : 'border-color:#D97706;color:#92400E;background:#FFFBEB;'}">${state.finalDone ? 'Approved' : 'Awaiting final approval'}</span>
+      <span class="weight-badge" style="border-color:var(--green);color:var(--green);background:#EAF7F0;">Approved</span>
     </div>
     <div style="overflow-x:auto;">
       <table class="q-table" style="min-width:1250px;">
