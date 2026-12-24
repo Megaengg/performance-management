@@ -1548,14 +1548,17 @@ function renderPage(){
       : isProject()
       ? projectHtml({ edit:false, self:isDone ? 'ro' : 'hide', mgr:pafShowMgr() ? 'ro' : 'hide', own:true }) + (!isDone ? `<div class="section notice"><h3>Need to change something?</h3><p>You can revise this form until you submit your self rating.</p><button class="solid" onclick="startProjectRevision()">Revise this form</button></div>` : '')
       : ratingHtml(true));
+    placeRoleAttributesLast();
     if(state.finalDone) body.insertAdjacentHTML('beforeend', finalReviewSummaryHtml());
-    placeRoleAttributesLast(); renderScores(); renderOverall();
+    renderScores(); renderOverall();
     return;
   }
   body.innerHTML = isQpa() ? qpaHtml({ stage:state.phase === 'targets' ? 'targets' : state.phase === 'rating' ? 'self' : 'view' }) : isLeader() ? leaderHtml({ edit:state.phase === 'targets' }) : isProject() ? projectHtml({ edit:state.phase === 'targets', self:state.phase === 'targets' ? 'hide' : state.phase === 'done' ? 'ro' : 'edit', mgr:pafShowMgr() ? 'ro' : 'hide', own:true })
     : state.phase === 'targets' ? targetsHtml()
     : (state.phase === 'done' ? `<div class="lock-note">🔒 <div><b>${state.revisionLabel || state.quarter} ${state.year} is submitted and locked.</b> Nothing can be changed — you can only view it and download the PDF.</div></div>` : '') + ratingHtml(state.phase === 'done');
-  placeRoleAttributesLast(); renderScores(); renderOverall();
+  placeRoleAttributesLast();
+  if(state.finalDone) body.insertAdjacentHTML('beforeend', finalReviewSummaryHtml());
+  renderScores(); renderOverall();
 }
 async function startAppraisalRevision(){
   if(state.mode !== 'new' || state.phase !== 'rating' || state.busy) return;
@@ -3587,7 +3590,7 @@ function finalReviewSummaryHtml(){
   const finalPayout = state.final.payout !== '' ? money(state.final.payout) : calculatedPayout;
   return `<div class="section" id="finalReviewSummary">
     <div class="section-head">
-      <h2>Final Review Summary</h2>
+      <h2>Final Appraisal Summary</h2>
       <span class="weight-badge" style="border-color:var(--green);color:var(--green);background:#EAF7F0;">Approved</span>
     </div>
     <div style="overflow-x:auto;">
