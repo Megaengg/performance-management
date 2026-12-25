@@ -3663,16 +3663,12 @@ function dashboardHtml(){
     <td>${esc(q.department || '—')}</td><td>${esc(q.designation || '—')}</td>
     <td>${esc(q.manager || '—')}</td><td>${esc(q.quarter || '—')} ${esc(q.year || '')}</td>
     <td>${scoreCell(q.self_score)}</td><td>${scoreCell(q.manager_score)}</td>
-    <td>${scoreCell(q.manager_kra)}</td><td>${scoreCell(q.manager_role)}</td>
-    <td>${scoreCell(q.weighted_score)}</td><td>${scoreCell(q.emp_pct)}</td>
-    <td>${scoreCell(q.company_score)}</td><td>${scoreCell(q.comp_pct)}</td>
-    <td>${moneyCell(q.yearly_variable)}</td><td>${moneyCell(q.eligible)}</td>
+    <td>${scoreCell(q.weighted_score)}</td>
+    <td>${scoreCell(q.company_score)}</td>
+    <td>${moneyCell(q.eligible)}</td>
     <td>${moneyCell(q.emp_var)}</td><td>${moneyCell(q.comp_var)}</td>
     <td>${moneyCell(q.payout)}</td><td>${moneyCell(q.final_payout)}</td>
     <td>${esc(q.final_rating || 'Pending')}</td><td>${esc(q.status || 'Pending')}</td>
-    <td>${esc(q.approved_by || '—')}</td>
-    <td>${esc(q.manager_remark || '—')}</td><td>${esc(q.hod_remark || '—')}</td>
-    <td>${esc(q.final_remark || '—')}</td>
   </tr>`).join('');
   const approved = rows.filter(q => String(q.status || '').trim().toLowerCase() === 'approved').length;
   return `<div class="section">
@@ -3690,9 +3686,9 @@ function dashboardHtml(){
       <div class="note"><b>Manager Rated</b><h2>${count('manager_score')}</h2></div>
       <div class="note"><b>Final Approved</b><h2>${approved}</h2></div>
     </div>
-    <div style="overflow-x:auto;"><table class="q-table" style="min-width:2700px;">
-      <thead><tr><th>Employee Name</th><th>Employee ID</th><th>Department</th><th>Designation</th><th>Reporting Manager</th><th>Quarter / Year</th><th>Self Score</th><th>Manager Score</th><th>Manager KRA</th><th>Manager Role</th><th>Individual Performance %</th><th>Employee Split %</th><th>Company Performance %</th><th>Company Split %</th><th>Yearly Variable</th><th>Eligible Variable</th><th>Individual Earned</th><th>Company Earned</th><th>Calculated Payout</th><th>Final Payout</th><th>Final Rating</th><th>Status</th><th>Approved By</th><th>Manager Remark</th><th>HOD Remark</th><th>Final Remark</th></tr></thead>
-      <tbody>${tableRows || '<tr><td colspan="26" style="text-align:center;">No appraisal records found for the selected filters.</td></tr>'}</tbody>
+    <div style="overflow-x:auto;"><table class="q-table" style="min-width:1900px;">
+      <thead><tr><th>Employee Name</th><th>Employee ID</th><th>Department</th><th>Designation</th><th>Reporting Manager</th><th>Quarter / Year</th><th>Self Score</th><th>Manager Score</th><th>Individual Performance %</th><th>Company Performance %</th><th>Eligible Variable</th><th>Individual Earned</th><th>Company Earned</th><th>Calculated Payout</th><th>Final Payout</th><th>Final Rating</th><th>Status</th></tr></thead>
+      <tbody>${tableRows || '<tr><td colspan="17" style="text-align:center;">No appraisal records found for the selected filters.</td></tr>'}</tbody>
     </table></div>
     <div class="note" style="margin-top:12px;"><b>Note:</b> Blank values indicate that the relevant appraisal stage or variable-pay value has not yet been saved. They are not treated as zero.</div>
   </div>`;
