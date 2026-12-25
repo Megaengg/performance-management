@@ -1198,7 +1198,14 @@ async function loadPeriod(){
     state.texts = { facilitating:rv.facilitating || '', constraining:rv.constraining || '', outstanding:rv.outstanding || '', comments:rv.comments || '', learnings:rv.learnings || '' };
     state.overallRating = rv.overall || '';
     state.reviewStatus = rv.status || '';
-    state.managerRemark = rv.manager_remark || ''; state.managerScore = rv.manager_score || ''; state.selfScoreSaved = rv.final_score || '';
+    state.managerRemark = rv.manager_remark || '';
+    state.managerScore = rv.manager_score || '';
+    state.reviewManagerKra = rv.manager_kra || '';
+    state.reviewManagerRole = rv.manager_role || '';
+    if(state.managerScore === '' && (state.reviewManagerKra !== '' || state.reviewManagerRole !== '')){
+      state.managerScore = String(Number(state.reviewManagerKra || 0) + Number(state.reviewManagerRole || 0));
+    }
+    state.selfScoreSaved = rv.final_score || '';
     state.final = { rating:rv.final_rating || '', payout:rv.final_payout || '', remark:rv.final_remark || '', by:rv.approved_by || '' };
     let savedCo = ''; try{ savedCo = localStorage.getItem(companyKey()) || ''; }catch(e){}
     const emp = r.employee || {};
@@ -3598,6 +3605,15 @@ function periodHtml(){
       : '<div class="empty">No appraisals in this period.</div>'}
   </div>`;
 }
+function performanceBand(score){
+  const n = Number(score);
+  if(score === '' || score === null || score === undefined || !Number.isFinite(n)) return '';
+  if(n >= 90) return 'Outstanding';
+  if(n >= 80) return 'Very Good';
+  if(n >= 70) return 'Good / Meets Expectations';
+  if(n >= 60) return 'Needs Improvement';
+  return 'Unsatisfactory';
+}
 function finalReviewSummaryHtml(){
   // Employee-only summary, visible only after the saved Super Admin final approval.
   if(state.mode !== 'view' || !state.finalDone) return '';
@@ -3606,13 +3622,18 @@ function finalReviewSummaryHtml(){
   const department = employee.department || '—';
   const quarter = (state.revisionLabel || state.quarter) + ' ' + state.year;
   const selfScore = state.selfScoreSaved !== '' ? fmt(state.selfScoreSaved) : '—';
-  const managerScore = state.managerScore !== '' ? fmt(state.managerScore) : '—';
+  const managerScoreValue = state.managerScore !== '' ? state.managerScore :
+    ((state.reviewManagerKra !== '' || state.reviewManagerRole !== '') ?
+      (Number(state.reviewManagerKra || 0) + Number(state.reviewManagerRole || 0)) : '');
+  const managerScore = managerScoreValue !== '' ? fmt(managerScoreValue) : '—';
   const individualEarned = state.hod.empVar !== '' ? money(state.hod.empVar) : '—';
   const companyEarned = state.hod.compVar !== '' ? money(state.hod.compVar) : '—';
   const totalEarned = state.hod.payout !== '' ? money(state.hod.payout) : '—';
   const calculatedPayout = state.hod.payout !== '' ? money(state.hod.payout) : '—';
   const finalPayout = state.final.payout !== '' ? money(state.final.payout) : calculatedPayout;
-  const finalRating = state.final.rating || '—';
+  // Preserve the Super Admin's chosen rating. If it is blank on an already-approved
+  // appraisal, display the existing score-band category as a read-only fallback.
+  const finalRating = state.final.rating || performanceBand(managerScoreValue || state.selfScoreSaved) || '—';
   return `<div class="section" id="finalReviewSummary">
     <div class="section-head">
       <h2>Final Appraisal Summary</h2>
@@ -4001,4 +4022,5 @@ window.addEventListener('beforeunload', e => { saveDraft(); if(state.busy){ e.pr
 </script>
 </body>
 </html>
+
 
