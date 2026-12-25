@@ -370,6 +370,12 @@
       <h3>Final Review</h3>
       <p>Super Admin: compare employee and manager ratings, check the variable pay for a quarter, 6 months or the year, then approve.</p>
     </div>
+    <div class="choice-card adm hidden" id="dashboardCard" onclick="chooseDashboard()" style="border-top-color:#08916D;">
+      <span class="badge mute hidden" id="dashboardBadge"></span>
+      <div class="ic">📊</div>
+      <h3 style="color:#087F5B;">Dashboard</h3>
+      <p>HOD: View employee performance reports across all departments. Filter by department, quarter, financial year and appraisal status. View self ratings, manager ratings and complete variable-pay details.</p>
+    </div>
   </div>
 
   <div id="stepBanner"></div>
@@ -410,7 +416,7 @@ const API = {
   URL: "https://mega-appraisal.kunaljoshi8793.workers.dev",
   TIMEOUT_MS: 90000
 };
-const PAGE_VERSION = '38', NEED_SERVER = 38;
+const PAGE_VERSION = '39', NEED_SERVER = 39;
 const KRA_SHARE = 80, ROLE_SHARE = 20;                       // total 100; no role attributes → targets 100
 const RATING_PCT = { 5:100, 4:80, 3:60, 2:40, 1:20 };        // linear: rating ÷ 5 × 100 (= rating/25 policy) — must match the Creator function
 const RATING_LABELS = { 5:'5 - Outstanding', 4:'4 - Very Good', 3:'3 - Good', 2:'2 - Fair', 1:'1 - Poor' };
@@ -977,7 +983,7 @@ function fillProfile(p){
   document.getElementById('pMgr').textContent = p.manager || '—';
   document.getElementById('pHr').textContent = p.hr || '—';
 }
-function isOwnMode(){ return state.mode !== 'team' && state.mode !== 'admin' && state.mode !== 'hod'; }
+function isOwnMode(){ return state.mode !== 'team' && state.mode !== 'admin' && state.mode !== 'hod' && state.mode !== 'dashboard'; }
 /* money formatter (Indian style) */
 function r2(n){ return Math.round((Number(n) || 0) * 100) / 100; }
 function money(n){ return '₹ ' + r2(n).toLocaleString('en-IN', { minimumFractionDigits:2, maximumFractionDigits:2 }); }
@@ -999,7 +1005,9 @@ function showMenu(){
   let tabTeam, tabAdmin;
   if(desigKnown){ tabTeam = roleAdmin || desigHod || desigMgr; tabAdmin = roleAdmin || desigHod; }
   else { const roleHod = !!(state.me && state.me.is_hod), roleManager = !!(state.me && state.me.is_manager); tabTeam = roleManager || roleHod || roleAdmin; tabAdmin = roleHod || roleAdmin; }
-  show('teamCard', tabTeam); show('adminCard', tabAdmin); show('diagCard', tabAdmin); applyMenuTemplate();
+  const tabDashboard = desigKnown ? desigHod : !!(state.me && state.me.is_hod_designation);
+  show('teamCard', tabTeam); show('adminCard', tabAdmin); show('diagCard', tabAdmin);
+  show('dashboardCard', tabDashboard); applyMenuTemplate();
   show('choiceView', true); show('menuBtn', false); show('footerBar', false);
   show('yearBox', false); show('quarterRow', false); show('periodChips', false);
   document.getElementById('stepBanner').innerHTML = '';
@@ -1440,7 +1448,7 @@ function renderBanner(){
     btn.disabled = state.busy;
     const who = (state.subject && state.subject.name) || state.target;
     const stTxt = state.finalDone ? 'FINAL — approved' + (state.final.rating ? ' · ' + state.final.rating : '') : state.mgrDone ? (isLeader() ? 'Plan submitted — waiting for HOD review' : 'Manager rating done — waiting for Super Admin') : p === 'done' ? 'Self rating done — waiting for manager rating' : 'Employee has not submitted self rating yet';
-    el.innerHTML = `<div class="step-banner ${state.finalDone ? 'done' : 'rating'}"><span class="num">${state.mode === 'team' ? 'MANAGER' : state.mode === 'hod' ? 'HOD' : 'SUPER ADMIN'}</span><div><div class="t">${esc(who)} — ${state.revisionLabel || state.quarter} ${state.year}</div><div class="d">${esc(stTxt)}</div></div>
+    el.innerHTML = `<div class="step-banner ${state.finalDone ? 'done' : 'rating'}"><span class="num">${state.mode === 'team' ? 'MANAGER' : state.mode === 'hod' ? 'HOD' : state.mode === 'dashboard' ? 'HOD DASHBOARD' : 'SUPER ADMIN'}</span><div><div class="t">${esc(who)} — ${state.revisionLabel || state.quarter} ${state.year}</div><div class="d">${esc(stTxt)}</div></div>
       <div class="steps"><span class="on">1 · Self</span><span class="${state.mgrDone?'on':''}">2 · Manager</span><span class="${state.finalDone?'on':''}">3 · Super Admin</span></div></div>`;
     return;
   }
@@ -1535,8 +1543,9 @@ function renderPage(){
   renderBanner();
   const body = document.getElementById('pageBody');
   if(state.phase === 'loading'){ body.innerHTML = '<div class="section"><div class="load-art"><div class="bars"><i></i><i></i><i></i><i></i><i></i></div><div class="t">Loading appraisal data…</div></div></div><div class="section"><div class="skel h"></div><div class="skel b"></div><div class="skel r"></div><div class="skel r"></div></div><div class="section"><div class="skel h"></div><div class="skel r"></div></div>'; return; }
-  if(state.phase === 'error'){ body.innerHTML = `<div class="section notice"><h3>Could not load</h3><p>Please check your internet connection. Nothing you typed is lost.</p><button class="solid" onclick="${state.mode==='rating'?'chooseRating()':state.mode==='team'&&!state.target?'chooseTeam()':state.mode==='admin'&&!state.target?'chooseAdmin()':state.mode==='hod'&&!state.target?'chooseHod()':'loadPeriod()'}">Try again</button> &nbsp; <button onclick="showMenu()">Back to menu</button></div>`; return; }
+  if(state.phase === 'error'){ body.innerHTML = `<div class="section notice"><h3>Could not load</h3><p>Please check your internet connection. Nothing you typed is lost.</p><button class="solid" onclick="${state.mode==='rating'?'chooseRating()':state.mode==='team'&&!state.target?'chooseTeam()':state.mode==='admin'&&!state.target?'chooseAdmin()':state.mode==='hod'&&!state.target?'chooseHod()':state.mode==='dashboard'&&!state.target?'chooseDashboard()':'loadPeriod()'}">Try again</button> &nbsp; <button onclick="showMenu()">Back to menu</button></div>`; return; }
   if(!isOwnMode()){
+    if(state.mode === 'dashboard' && !state.target){ body.innerHTML = dashboardHtml(); return; }
     if(!state.target){ body.innerHTML = queueHtml(); return; }
     body.innerHTML = `<div style="margin-bottom:12px;"><button class="small" onclick="backToQueue()">← Back to list</button></div>` +
       (state.phase === 'done' ? reviewHtml() : `<div class="section notice"><h3>Self rating not submitted yet</h3><p>This employee has not submitted the self rating for ${state.quarter} ${state.year}.</p></div>`);
@@ -3525,10 +3534,11 @@ async function loadQueue(kind){
   show('choiceView', false); show('menuBtn', true); show('footerBar', true);
   show('yearBox', false); show('quarterRow', false); show('periodChips', false);
   state.phase = 'loading'; resetData(); renderPage();
-  setStatus(kind === 'team' ? 'Loading your team…' : kind === 'hod' ? 'Loading your department…' : 'Loading appraisals for final review…', null);
+  setStatus(kind === 'team' ? 'Loading your team…' : kind === 'hod' ? 'Loading your department…' : kind === 'dashboard' ? 'Loading company appraisal dashboard…' : 'Loading appraisals for final review…', null);
   const token = ++state.loadToken;
   try{
-    const r = await call(kind === 'team' ? 'team' : kind === 'hod' ? 'hod_queue' : 'admin_queue', {});
+    const actionMap = { team:'team', hod:'hod_queue', admin:'admin_queue', dashboard:'dashboard_queue' };
+    const r = await call(actionMap[kind], {});
     if(token !== state.loadToken) return;
     const order = { self_done:0, manager_done:1, hod_done:2, final:3 };
     const first = FIRST_STAGE[kind];
@@ -3540,11 +3550,11 @@ async function loadQueue(kind){
     // hydrated score cache, then hydrate missing values BEFORE rendering the table.
     // This prevents the temporary "—" flash while the secondary load request runs.
     restoreQueueManagerScoreCache(state.queue);
-    await hydrateQueueManagerScores(state.queue, token);
+    if(kind !== 'dashboard'){ await hydrateQueueManagerScores(state.queue, token); }
     if(token !== state.loadToken) return;
     state.phase = 'queue'; renderPage();
     const pend = state.queue.filter(q => isFirst(kind, q.stage)).length;
-    setStatus((pend ? pend + ' appraisal(s) waiting for you.' : 'Nothing waiting for you right now.') + ' · ' + state.queue.length + ' total · server v' + (r.version || 'old — update the Zoho function'), true);
+    setStatus(kind === 'dashboard' ? ('Dashboard loaded · ' + state.queue.length + ' appraisal record(s) · server v' + (r.version || 'unknown')) : (pend ? pend + ' appraisal(s) waiting for you.' : 'Nothing waiting for you right now.') + ' · ' + state.queue.length + ' total · server v' + (r.version || 'old — update the Zoho function'), true);
   }catch(err){
     if(token !== state.loadToken) return;
     state.phase = 'error'; renderPage(); setStatus('❌ ' + err.message, false);
@@ -3617,12 +3627,75 @@ async function hydrateQueueManagerScores(queue, token){
 function chooseTeam(){ loadQueue('team'); }
 function chooseAdmin(){ loadQueue('admin'); }
 function chooseHod(){ loadQueue('hod'); }
+function chooseDashboard(){
+  state.dashboardFilters = { department:'All', quarter:'All', year:'All', status:'All' };
+  loadQueue('dashboard');
+}
 function backToQueue(){ if(state.busy) return; loadQueue(state.mode); }
 function openReview(i){
   const q = state.queue[i]; if(!q || state.busy) return;
   state.target = q.email; state.quarter = q.quarter; state.year = q.year;
   window.scrollTo(0,0);
   loadPeriod();
+}
+function setDashboardFilter(key, value){
+  if(!state.dashboardFilters) state.dashboardFilters = { department:'All', quarter:'All', year:'All', status:'All' };
+  state.dashboardFilters[key] = value;
+  renderPage();
+}
+function dashboardHtml(){
+  const all = state.queue || [];
+  const f = state.dashboardFilters || { department:'All', quarter:'All', year:'All', status:'All' };
+  const unique = key => [...new Set(all.map(q => String(q[key] || '').trim()).filter(Boolean))].sort();
+  const departments = unique('department'), quarters = unique('quarter'), years = unique('year');
+  const rows = all.filter(q =>
+    (f.department === 'All' || q.department === f.department) &&
+    (f.quarter === 'All' || q.quarter === f.quarter) &&
+    (f.year === 'All' || q.year === f.year) &&
+    (f.status === 'All' || q.status === f.status)
+  );
+  const count = key => rows.filter(q => q[key] !== '' && q[key] !== null && q[key] !== undefined).length;
+  const moneyCell = v => v !== '' && v !== null && v !== undefined ? money(v) : '—';
+  const scoreCell = v => v !== '' && v !== null && v !== undefined ? esc(v) : '—';
+  const options = (items, selected) => `<option value="All" ${selected === 'All' ? 'selected' : ''}>All</option>` + items.map(v => `<option value="${esc(v)}" ${selected === v ? 'selected' : ''}>${esc(v)}</option>`).join('');
+  const tableRows = rows.map(q => `<tr>
+    <td><b>${esc(q.name || '—')}</b></td><td>${esc(q.employee_id || '—')}</td>
+    <td>${esc(q.department || '—')}</td><td>${esc(q.designation || '—')}</td>
+    <td>${esc(q.manager || '—')}</td><td>${esc(q.quarter || '—')} ${esc(q.year || '')}</td>
+    <td>${scoreCell(q.self_score)}</td><td>${scoreCell(q.manager_score)}</td>
+    <td>${scoreCell(q.manager_kra)}</td><td>${scoreCell(q.manager_role)}</td>
+    <td>${scoreCell(q.weighted_score)}</td><td>${scoreCell(q.emp_pct)}</td>
+    <td>${scoreCell(q.company_score)}</td><td>${scoreCell(q.comp_pct)}</td>
+    <td>${moneyCell(q.yearly_variable)}</td><td>${moneyCell(q.eligible)}</td>
+    <td>${moneyCell(q.emp_var)}</td><td>${moneyCell(q.comp_var)}</td>
+    <td>${moneyCell(q.payout)}</td><td>${moneyCell(q.final_payout)}</td>
+    <td>${esc(q.final_rating || 'Pending')}</td><td>${esc(q.status || 'Pending')}</td>
+    <td>${esc(q.approved_by || '—')}</td>
+    <td>${esc(q.manager_remark || '—')}</td><td>${esc(q.hod_remark || '—')}</td>
+    <td>${esc(q.final_remark || '—')}</td>
+  </tr>`).join('');
+  const approved = rows.filter(q => String(q.status || '').trim().toLowerCase() === 'approved').length;
+  return `<div class="section">
+    <div class="section-head"><h2>📊 Company Performance Dashboard</h2><span class="weight-badge">${rows.length} appraisal record(s)</span></div>
+    <div class="note">HOD read-only report. Figures are retrieved from saved employee and appraisal records.</div>
+    <div class="tb-grid">
+      <div><label>Department</label><select onchange="setDashboardFilter('department',this.value)">${options(departments,f.department)}</select></div>
+      <div><label>Quarter</label><select onchange="setDashboardFilter('quarter',this.value)">${options(quarters,f.quarter)}</select></div>
+      <div><label>Financial Year</label><select onchange="setDashboardFilter('year',this.value)">${options(years,f.year)}</select></div>
+      <div><label>Appraisal Status</label><select onchange="setDashboardFilter('status',this.value)">${options(unique('status'),f.status)}</select></div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:16px 0;">
+      <div class="note"><b>Total Records</b><h2>${rows.length}</h2></div>
+      <div class="note"><b>Self Submitted</b><h2>${count('self_score')}</h2></div>
+      <div class="note"><b>Manager Rated</b><h2>${count('manager_score')}</h2></div>
+      <div class="note"><b>Final Approved</b><h2>${approved}</h2></div>
+    </div>
+    <div style="overflow-x:auto;"><table class="q-table" style="min-width:2700px;">
+      <thead><tr><th>Employee Name</th><th>Employee ID</th><th>Department</th><th>Designation</th><th>Reporting Manager</th><th>Quarter / Year</th><th>Self Score</th><th>Manager Score</th><th>Manager KRA</th><th>Manager Role</th><th>Individual Performance %</th><th>Employee Split %</th><th>Company Performance %</th><th>Company Split %</th><th>Yearly Variable</th><th>Eligible Variable</th><th>Individual Earned</th><th>Company Earned</th><th>Calculated Payout</th><th>Final Payout</th><th>Final Rating</th><th>Status</th><th>Approved By</th><th>Manager Remark</th><th>HOD Remark</th><th>Final Remark</th></tr></thead>
+      <tbody>${tableRows || '<tr><td colspan="26" style="text-align:center;">No appraisal records found for the selected filters.</td></tr>'}</tbody>
+    </table></div>
+    <div class="note" style="margin-top:12px;"><b>Note:</b> Blank values indicate that the relevant appraisal stage or variable-pay value has not yet been saved. They are not treated as zero.</div>
+  </div>`;
 }
 function queueHtml(){
   const kind = state.mode;
@@ -4104,5 +4177,3 @@ window.addEventListener('beforeunload', e => { saveDraft(); if(state.busy){ e.pr
 </script>
 </body>
 </html>
-
-
