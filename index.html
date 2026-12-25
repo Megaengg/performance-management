@@ -416,7 +416,7 @@ const API = {
   URL: "https://mega-appraisal.kunaljoshi8793.workers.dev",
   TIMEOUT_MS: 90000
 };
-const PAGE_VERSION = '39', NEED_SERVER = 39;
+const PAGE_VERSION = '40', NEED_SERVER = 39;
 const KRA_SHARE = 80, ROLE_SHARE = 20;                       // total 100; no role attributes → targets 100
 const RATING_PCT = { 5:100, 4:80, 3:60, 2:40, 1:20 };        // linear: rating ÷ 5 × 100 (= rating/25 policy) — must match the Creator function
 const RATING_LABELS = { 5:'5 - Outstanding', 4:'4 - Very Good', 3:'3 - Good', 2:'2 - Fair', 1:'1 - Poor' };
@@ -971,8 +971,18 @@ function openApp(){
   document.getElementById('whoName').textContent = me.name;
   document.getElementById('whoEmail').textContent = me.email;
   fillProfile(me);
-  const y = new Date().getFullYear();
-  document.getElementById('yearSelect').innerHTML = [y-1, y, y+1].map(v => `<option ${String(v)===state.year?'selected':''}>${v}</option>`).join('');
+  const currentYear = new Date().getFullYear();
+  const firstYear = currentYear - 50;
+  const lastYear = currentYear + 50;
+  const selectedYear = Number.parseInt(state.year, 10);
+  const yearOptions = new Set();
+  for(let year = firstYear; year <= lastYear; year++) yearOptions.add(year);
+  // Preserve a previously selected/saved year even if it falls outside the default range.
+  if(Number.isInteger(selectedYear)) yearOptions.add(selectedYear);
+  document.getElementById('yearSelect').innerHTML = [...yearOptions]
+    .sort((a,b) => b-a)
+    .map(year => `<option value="${year}" ${String(year)===state.year?'selected':''}>${year}</option>`)
+    .join('');
   showMenu();
 }
 function fillProfile(p){
