@@ -1158,10 +1158,13 @@ async function loadPeriod(){
     const act = state.mode === 'team' ? 'mgr_load' : state.mode === 'admin' ? 'admin_load' : state.mode === 'hod' ? 'hod_load' : 'load';
     const payload = { quarter:state.quarter, year:state.year };
     if(!isOwnMode()) payload.target = state.target;
-    const ck = paCacheKey(act, payload), cached = paCacheGet(ck), startedAt = Date.now();
-    let r;
-    if(cached){ r = cached; if(!state.cacheOnly) paRefreshInBackground(act, payload, ck, token, startedAt); }
-    else { r = await call(act, payload); paCachePut(ck, r); }
+    // Always read the selected appraisal from Zoho. A 30-minute browser cache can
+    // show an old manager score/status after another user has submitted a rating.
+    // Keep the cache populated for prefetch compatibility, but never use it as the
+    // source of truth when opening an appraisal.
+    const ck = paCacheKey(act, payload);
+    const r = await call(act, payload);
+    paCachePut(ck, r);
     state.cacheOnly = false;
     if(token !== state.loadToken) return;
     if(isOwnMode()){ if(r.employee){ const keep = { is_manager:state.me.is_manager, is_admin:state.me.is_admin, is_hod:state.me.is_hod }; state.me = Object.assign(state.me || {}, r.employee); Object.assign(state.me, keep); } }
