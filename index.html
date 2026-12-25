@@ -1158,13 +1158,14 @@ async function loadPeriod(){
     const act = state.mode === 'team' ? 'mgr_load' : state.mode === 'admin' ? 'admin_load' : state.mode === 'hod' ? 'hod_load' : 'load';
     const payload = { quarter:state.quarter, year:state.year };
     if(!isOwnMode()) payload.target = state.target;
-    // Always read the selected appraisal from Zoho. A 30-minute browser cache can
-    // show an old manager score/status after another user has submitted a rating.
-    // Keep the cache populated for prefetch compatibility, but never use it as the
-    // source of truth when opening an appraisal.
-    const ck = paCacheKey(act, payload);
-    const r = await call(act, payload);
-    paCachePut(ck, r);
+    const ck = paCacheKey(act, payload), startedAt = Date.now();
+    // V38 data integrity: manager/HOD/Super Admin views always read current Zoho records.
+    // Keep the existing fast cache for the employee's own appraisal view.
+    const alwaysFresh = state.mode === 'team' || state.mode === 'admin' || state.mode === 'hod';
+    const cached = alwaysFresh ? null : paCacheGet(ck);
+    let r;
+    if(cached){ r = cached; if(!state.cacheOnly) paRefreshInBackground(act, payload, ck, token, startedAt); }
+    else { r = await call(act, payload); paCachePut(ck, r); }
     state.cacheOnly = false;
     if(token !== state.loadToken) return;
     if(isOwnMode()){ if(r.employee){ const keep = { is_manager:state.me.is_manager, is_admin:state.me.is_admin, is_hod:state.me.is_hod }; state.me = Object.assign(state.me || {}, r.employee); Object.assign(state.me, keep); } }
@@ -3498,7 +3499,7 @@ async function submitRating(){
 }
 
 /* ======================= MANAGER / SUPER ADMIN ======================= */
-const STAGE_TXT = { self_done:['Waiting for manager','s1'], manager_done:['Manager rated — waiting Super Admin','s2'], hod_done:['Waiting Super Admin','s2'], final:['Final ✓','s3'] };
+const STAGE_TXT = { self_done:['Waiting for manager','s1'], manager_done:['Submitted — waiting for Super Admin','s2'], hod_done:['Submitted — waiting for Super Admin','s2'], final:['Final ✓','s3'] };
 const FIRST_STAGE = { team:'self_done', hod:'manager_done', admin:'manager_done' };
 function isFirst(kind, st){ return st === FIRST_STAGE[kind] || (kind === 'admin' && st === 'hod_done'); }
 async function loadQueue(kind){
@@ -3851,7 +3852,13 @@ async function submitManager(){
     }
   }
   busyOverlay(null); lock(false);
-  if(saved){ await loadPeriod(); setStatus('✅ Manager rating submitted and locked. It now goes to the Super Admin.', true); }
+  if(saved){
+    // Reload the appraisal from Zoho, then refresh the team queue so the row changes
+    // from Review to View and shows the submitted/waiting-for-Super-Admin state.
+    await loadPeriod();
+    if(state.mode === 'team') await loadQueue('team');
+    setStatus('✅ Manager rating submitted and locked. Status: Submitted — waiting for Super Admin. The action is now View.', true);
+  }
   else setStatus('❌ ' + errMsg + ' Your ratings are kept on screen — please try Submit again.', false);
 }
 async function submitFinal(){
@@ -3994,3 +4001,4 @@ window.addEventListener('beforeunload', e => { saveDraft(); if(state.busy){ e.pr
 </script>
 </body>
 </html>
+
