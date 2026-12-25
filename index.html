@@ -3539,7 +3539,7 @@ async function loadQueue(kind){
     // Review summary does not contain Manager_Final_Score, use a previously
     // hydrated score cache, then hydrate missing values BEFORE rendering the table.
     // This prevents the temporary "—" flash while the secondary load request runs.
-    restoreQueueManagerScoreCache(state.queue);
+    // Always trust the server's current-manager validation; never restore a possibly stale cached score.
     await hydrateQueueManagerScores(state.queue, token);
     if(token !== state.loadToken) return;
     state.phase = 'queue'; renderPage();
@@ -3567,9 +3567,8 @@ function saveQueueManagerScoreCache(q, score){
 }
 async function hydrateQueueManagerScores(queue, token){
   // Only fetch rows whose first queue response and local cache both lack a score.
-  const pending = (queue || []).filter(q => q && q.email && q.quarter && q.year &&
-    (q.is_qpa || ((q.manager_score === '' || q.manager_score === null || q.manager_score === undefined) &&
-    (q.stage === 'manager_done' || q.stage === 'hod_done' || q.stage === 'final'))));
+  const pending = (queue || []).filter(q => q && q.email && q.quarter && q.year && q.manager_submitted === true &&
+    (q.is_qpa || (q.manager_score === '' || q.manager_score === null || q.manager_score === undefined)));
   await Promise.all(pending.map(async q => {
     try{
       const d = await call('mgr_load', { target:q.email, quarter:q.quarter, year:q.year });
@@ -4104,6 +4103,5 @@ window.addEventListener('beforeunload', e => { saveDraft(); if(state.busy){ e.pr
 </script>
 </body>
 </html>
-
 
 
