@@ -3525,11 +3525,14 @@ async function loadQueue(kind){
     state.queue = (r.queue || []).map(q => Object.assign(q, { year:String(q.year).replace(/\.0+$/,'') }))
       .sort((a,b) => ((isFirst(kind, a.stage) ? -1 : order[a.stage]) - (isFirst(kind, b.stage) ? -1 : order[b.stage])) || (Number(b.year) - Number(a.year)) || (Q_ORDER[b.quarter] - Q_ORDER[a.quarter]));
     state.team = r.team || [];
+    // Prefer the score included in the queue response. For legacy rows where the
+    // Review summary does not contain Manager_Final_Score, use a previously
+    // hydrated score cache, then hydrate missing values BEFORE rendering the table.
+    // This prevents the temporary "—" flash while the secondary load request runs.
+    restoreQueueManagerScoreCache(state.queue);
+    await hydrateQueueManagerScores(state.queue, token);
+    if(token !== state.loadToken) return;
     state.phase = 'queue'; renderPage();
-    // Team/Admin queue summaries may not contain the denormalized Manager_Final_Score
-    // on older Review records. Read the saved task + role ratings through the same
-    // authenticated load API and calculate the display score using the existing map.
-    hydrateQueueManagerScores(state.queue, token);
     const pend = state.queue.filter(q => isFirst(kind, q.stage)).length;
     setStatus((pend ? pend + ' appraisal(s) waiting for you.' : 'Nothing waiting for you right now.') + ' · ' + state.queue.length + ' total · server v' + (r.version || 'old — update the Zoho function'), true);
   }catch(err){
@@ -3537,8 +3540,25 @@ async function loadQueue(kind){
     state.phase = 'error'; renderPage(); setStatus('❌ ' + err.message, false);
   }
 }
+function queueManagerScoreCacheKey(q){
+  return 'pa_v38_mgr_score_' + String(q.email || '').trim().toLowerCase() + '_' + String(q.quarter || '') + '_' + String(q.year || '');
+}
+function restoreQueueManagerScoreCache(queue){
+  (queue || []).forEach(q => {
+    if(!q || q.manager_score !== '' && q.manager_score !== null && q.manager_score !== undefined) return;
+    try{
+      const cached = localStorage.getItem(queueManagerScoreCacheKey(q));
+      if(cached !== null && cached !== '') q.manager_score = cached;
+    }catch(e){}
+  });
+}
+function saveQueueManagerScoreCache(q, score){
+  try{ localStorage.setItem(queueManagerScoreCacheKey(q), String(score)); }catch(e){}
+}
 async function hydrateQueueManagerScores(queue, token){
+  // Only fetch rows whose first queue response and local cache both lack a score.
   const pending = (queue || []).filter(q => q && q.email && q.quarter && q.year &&
+    (q.manager_score === '' || q.manager_score === null || q.manager_score === undefined) &&
     (q.stage === 'manager_done' || q.stage === 'hod_done' || q.stage === 'final'));
   await Promise.all(pending.map(async q => {
     try{
@@ -3559,12 +3579,14 @@ async function hydrateQueueManagerScores(queue, token){
         });
         if(found) score = String(Math.round(total * 100) / 100);
       }
-      if(score !== '' && score !== null && score !== undefined) q.manager_score = String(score);
+      if(score !== '' && score !== null && score !== undefined){
+        q.manager_score = String(score);
+        saveQueueManagerScoreCache(q, score);
+      }
       if(rv.manager_kra !== undefined) q.manager_kra = rv.manager_kra;
       if(rv.manager_role !== undefined) q.manager_role = rv.manager_role;
-    }catch(e){ /* keep the queue usable; the detail view still loads the record */ }
+    }catch(e){ /* queue remains usable; details can still load */ }
   }));
-  if(token === state.loadToken && state.phase === 'queue') renderPage();
 }
 function chooseTeam(){ loadQueue('team'); }
 function chooseAdmin(){ loadQueue('admin'); }
