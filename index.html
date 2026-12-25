@@ -1193,8 +1193,9 @@ async function loadPeriod(){
     const finalStatusText = String(rv.status || '').trim().toLowerCase();
     const finalRatingText = String(rv.final_rating || '').trim();
     const finalApprovedByText = String(rv.approved_by || '').trim();
-    state.finalDone = !!r.final_done || !!finalRatingText ||
-      !!finalApprovedByText || finalStatusText === 'approved';
+    // A rating label alone is not proof of Super Admin approval. Final is reached
+    // only when the approval audit field or approved status has been persisted.
+    state.finalDone = !!r.final_done || !!finalApprovedByText || finalStatusText === 'approved';
     state.texts = { facilitating:rv.facilitating || '', constraining:rv.constraining || '', outstanding:rv.outstanding || '', comments:rv.comments || '', learnings:rv.learnings || '' };
     state.overallRating = rv.overall || '';
     state.reviewStatus = rv.status || '';
@@ -3525,12 +3526,45 @@ async function loadQueue(kind){
       .sort((a,b) => ((isFirst(kind, a.stage) ? -1 : order[a.stage]) - (isFirst(kind, b.stage) ? -1 : order[b.stage])) || (Number(b.year) - Number(a.year)) || (Q_ORDER[b.quarter] - Q_ORDER[a.quarter]));
     state.team = r.team || [];
     state.phase = 'queue'; renderPage();
+    // Team/Admin queue summaries may not contain the denormalized Manager_Final_Score
+    // on older Review records. Read the saved task + role ratings through the same
+    // authenticated load API and calculate the display score using the existing map.
+    hydrateQueueManagerScores(state.queue, token);
     const pend = state.queue.filter(q => isFirst(kind, q.stage)).length;
     setStatus((pend ? pend + ' appraisal(s) waiting for you.' : 'Nothing waiting for you right now.') + ' · ' + state.queue.length + ' total · server v' + (r.version || 'old — update the Zoho function'), true);
   }catch(err){
     if(token !== state.loadToken) return;
     state.phase = 'error'; renderPage(); setStatus('❌ ' + err.message, false);
   }
+}
+async function hydrateQueueManagerScores(queue, token){
+  const pending = (queue || []).filter(q => q && q.email && q.quarter && q.year &&
+    (q.stage === 'manager_done' || q.stage === 'hod_done' || q.stage === 'final'));
+  await Promise.all(pending.map(async q => {
+    try{
+      const d = await call('mgr_load', { target:q.email, quarter:q.quarter, year:q.year });
+      const rv = d.review || {};
+      let score = rv.manager_score;
+      if(score === '' || score === null || score === undefined){
+        let total = 0, found = false;
+        (d.kras || []).forEach(k => (k.goals || []).forEach(g => {
+          const rating = String(g.appraiser_rating || '');
+          const weight = Number(g.weightage || 0);
+          if(/^[1-5]$/.test(rating)){ total += weight * RATING_PCT[Number(rating)] / 100; found = true; }
+        }));
+        (d.attributes || []).forEach(a => {
+          const rating = String(a.appraiser_rating || '');
+          const weight = Number(a.weightage || 0);
+          if(/^[1-5]$/.test(rating)){ total += weight * RATING_PCT[Number(rating)] / 100; found = true; }
+        });
+        if(found) score = String(Math.round(total * 100) / 100);
+      }
+      if(score !== '' && score !== null && score !== undefined) q.manager_score = String(score);
+      if(rv.manager_kra !== undefined) q.manager_kra = rv.manager_kra;
+      if(rv.manager_role !== undefined) q.manager_role = rv.manager_role;
+    }catch(e){ /* keep the queue usable; the detail view still loads the record */ }
+  }));
+  if(token === state.loadToken && state.phase === 'queue') renderPage();
 }
 function chooseTeam(){ loadQueue('team'); }
 function chooseAdmin(){ loadQueue('admin'); }
@@ -4022,5 +4056,4 @@ window.addEventListener('beforeunload', e => { saveDraft(); if(state.busy){ e.pr
 </script>
 </body>
 </html>
-
 
