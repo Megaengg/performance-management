@@ -1233,6 +1233,16 @@ async function loadPeriod(){
       }
       else {
         readQpaFromServer(rv);
+        // QPA manager score must use the QPA 80/20 formula, not the generic
+        // task/attribute weights used by legacy appraisal templates.
+        if(state.mgrDone){
+          const qpaManager = qpaScores('appr');
+          if(qpaManager.complete){
+            state.managerScore = String(qpaManager.total);
+            state.reviewManagerKra = String(qpaManager.kra);
+            state.reviewManagerRole = String(qpaManager.comp);
+          }
+        }
         if(state.phase === 'rating' && state.mode !== 'view') restoreDraft();
       }
     }
@@ -3558,13 +3568,15 @@ function saveQueueManagerScoreCache(q, score){
 async function hydrateQueueManagerScores(queue, token){
   // Only fetch rows whose first queue response and local cache both lack a score.
   const pending = (queue || []).filter(q => q && q.email && q.quarter && q.year &&
-    (q.manager_score === '' || q.manager_score === null || q.manager_score === undefined) &&
-    (q.stage === 'manager_done' || q.stage === 'hod_done' || q.stage === 'final'));
+    (q.is_qpa || ((q.manager_score === '' || q.manager_score === null || q.manager_score === undefined) &&
+    (q.stage === 'manager_done' || q.stage === 'hod_done' || q.stage === 'final'))));
   await Promise.all(pending.map(async q => {
     try{
       const d = await call('mgr_load', { target:q.email, quarter:q.quarter, year:q.year });
       const rv = d.review || {};
       let score = rv.manager_score;
+      if(d.final_done) q.stage = 'final';
+      else if(d.mgr_done) q.stage = 'manager_done';
       if(score === '' || score === null || score === undefined){
         let total = 0, found = false;
         (d.kras || []).forEach(k => (k.goals || []).forEach(g => {
@@ -3572,11 +3584,25 @@ async function hydrateQueueManagerScores(queue, token){
           const weight = Number(g.weightage || 0);
           if(/^[1-5]$/.test(rating)){ total += weight * RATING_PCT[Number(rating)] / 100; found = true; }
         }));
-        (d.attributes || []).forEach(a => {
-          const rating = String(a.appraiser_rating || '');
-          const weight = Number(a.weightage || 0);
-          if(/^[1-5]$/.test(rating)){ total += weight * RATING_PCT[Number(rating)] / 100; found = true; }
-        });
+        if(q.is_qpa){
+          total = 0; found = false;
+          (d.kras || []).forEach(k => {
+            const goals = (k.goals || []).filter(g => /^[1-5]$/.test(String(g.appraiser_rating || '')));
+            if(!goals.length) return;
+            let weighted = 0, weights = 0;
+            goals.forEach(g => { const w = Number(g.weightage || 0); weighted += (Number(g.appraiser_rating) / 5) * (w > 0 ? w : 1); weights += w > 0 ? w : 1; });
+            const pct = weights ? weighted / weights : 0;
+            total += Number(k.weightage || 0) * pct; found = true;
+          });
+          const attrs = (d.attributes || []).filter(a => /^[1-5]$/.test(String(a.appraiser_rating || '')));
+          if(attrs.length){ total += (attrs.reduce((s,a) => s + Number(a.appraiser_rating), 0) / attrs.length / 5) * 20; found = true; }
+        } else {
+          (d.attributes || []).forEach(a => {
+            const rating = String(a.appraiser_rating || '');
+            const weight = Number(a.weightage || 0);
+            if(/^[1-5]$/.test(rating)){ total += weight * RATING_PCT[Number(rating)] / 100; found = true; }
+          });
+        }
         if(found) score = String(Math.round(total * 100) / 100);
       }
       if(score !== '' && score !== null && score !== undefined){
