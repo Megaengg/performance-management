@@ -416,7 +416,7 @@ const API = {
   URL: "https://mega-appraisal.kunaljoshi8793.workers.dev",
   TIMEOUT_MS: 90000
 };
-const PAGE_VERSION = '40', NEED_SERVER = 39;
+const PAGE_VERSION = '42', NEED_SERVER = 39;
 const KRA_SHARE = 80, ROLE_SHARE = 20;                       // total 100; no role attributes → targets 100
 const RATING_PCT = { 5:100, 4:80, 3:60, 2:40, 1:20 };        // linear: rating ÷ 5 × 100 (= rating/25 policy) — must match the Creator function
 const RATING_LABELS = { 5:'5 - Outstanding', 4:'4 - Very Good', 3:'3 - Good', 2:'2 - Fair', 1:'1 - Poor' };
@@ -1005,19 +1005,23 @@ function showMenu(){
   saveDraft();
   state.mode = 'menu'; state.loadToken++; state.phase = 'menu'; resetData();
   state.target = null; state.subject = null; fillProfile(state.me);
-  /* V38: tabs by Designation (All Employees > Designation)
-     HOD = all tabs · Manager = up to Team Ratings · anyone else = Quarterly Appraisal, Self Rating, My Appraisals.
-     Super Admins (ADMIN_EMAILS in Zoho) always see every tab. */
-  const roleAdmin = !!(state.me && state.me.is_admin);
-  const desigKnown = !!(state.me && state.me.designation !== undefined);
-  const desig = String((state.me && state.me.designation) || '').trim().toLowerCase();
-  const desigHod = desig === 'hod' || desig === 'head of department', desigMgr = desig === 'manager';
-  let tabTeam, tabAdmin;
-  if(desigKnown){ tabTeam = roleAdmin || desigHod || desigMgr; tabAdmin = roleAdmin || desigHod; }
-  else { const roleHod = !!(state.me && state.me.is_hod), roleManager = !!(state.me && state.me.is_manager); tabTeam = roleManager || roleHod || roleAdmin; tabAdmin = roleHod || roleAdmin; }
-  const tabDashboard = desigKnown ? desigHod : !!(state.me && state.me.is_hod_designation);
-  show('teamCard', tabTeam); show('adminCard', tabAdmin); show('diagCard', tabAdmin);
-  show('dashboardCard', tabDashboard); applyMenuTemplate();
+  /* V42: tab access depends ONLY on the employee's Designation field.
+     This is independent of the employee's appraisal form/template
+     (Project Manager, Site Engineer, Procurement, Marketing, etc.).
+     HOD / Head of Department = all sections.
+     Manager = base three sections + Team Ratings.
+     Any other or empty designation = base three sections only.
+     Match the designation as a complete value, not as part of another title. */
+  const desig = String((state.me && (state.me.designation || state.me.Designation)) || '')
+    .trim().toLowerCase().replace(/\s+/g,' ');
+  const desigHod = desig === 'hod' || desig === 'head of department';
+  const desigMgr = desig === 'manager';
+
+  show('teamCard', desigHod || desigMgr);
+  show('adminCard', desigHod);
+  show('diagCard', desigHod);
+  show('dashboardCard', desigHod);
+  applyMenuTemplate();
   show('choiceView', true); show('menuBtn', false); show('footerBar', false);
   show('yearBox', false); show('quarterRow', false); show('periodChips', false);
   document.getElementById('stepBanner').innerHTML = '';
@@ -3571,7 +3575,7 @@ async function loadQueue(kind){
   }
 }
 function queueManagerScoreCacheKey(q){
-  return 'pa_v39_mgr_score_' + String(q.email || '').trim().toLowerCase() + '_' + String(q.quarter || '') + '_' + String(q.year || '');
+  return 'pa_v38_mgr_score_' + String(q.email || '').trim().toLowerCase() + '_' + String(q.quarter || '') + '_' + String(q.year || '');
 }
 function restoreQueueManagerScoreCache(queue){
   (queue || []).forEach(q => {
@@ -4182,6 +4186,3 @@ window.addEventListener('beforeunload', e => { saveDraft(); if(state.busy){ e.pr
 </body>
 </html>
 
-
-
-⋮⋮⋮⋮
