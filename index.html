@@ -359,11 +359,6 @@
       <h3>Team Ratings</h3>
       <p>Manager: see your team's appraisals. Their self rating is locked — give your Manager Rating for every task and role attribute.</p>
     </div>
-    <div class="choice-card hod hidden" id="hodCard" onclick="chooseHod()">
-      <div class="ic">🏢</div>
-      <h3>HOD Review</h3>
-      <p>HOD: see every employee's appraisal after the manager rating. Enter the company score — the quarter's variable pay is calculated for you.</p>
-    </div>
     <div class="choice-card adm hidden" id="diagCard" onclick="chooseDiag()" style="border-top-color:#475569;">
       <div class="ic">🔧</div>
       <h3 style="color:#475569;">Diagnostics</h3>
@@ -374,6 +369,12 @@
       <div class="ic">🏆</div>
       <h3>Final Review</h3>
       <p>Super Admin: compare employee and manager ratings, check the variable pay for a quarter, 6 months or the year, then approve.</p>
+    </div>
+    <div class="choice-card adm hidden" id="dashboardCard" onclick="chooseDashboard()" style="border-top-color:#08916D;">
+      <span class="badge mute hidden" id="dashboardBadge"></span>
+      <div class="ic">📊</div>
+      <h3 style="color:#087F5B;">Dashboard</h3>
+      <p>HOD: View employee performance reports across all departments. Filter by department, quarter, financial year and appraisal status. View self ratings, manager ratings and complete variable-pay details.</p>
     </div>
   </div>
 
@@ -415,7 +416,7 @@ const API = {
   URL: "https://mega-appraisal.kunaljoshi8793.workers.dev",
   TIMEOUT_MS: 90000
 };
-const PAGE_VERSION = '33', NEED_SERVER = 33;
+const PAGE_VERSION = '40', NEED_SERVER = 39;
 const KRA_SHARE = 80, ROLE_SHARE = 20;                       // total 100; no role attributes → targets 100
 const RATING_PCT = { 5:100, 4:80, 3:60, 2:40, 1:20 };        // linear: rating ÷ 5 × 100 (= rating/25 policy) — must match the Creator function
 const RATING_LABELS = { 5:'5 - Outstanding', 4:'4 - Very Good', 3:'3 - Good', 2:'2 - Fair', 1:'1 - Poor' };
@@ -970,8 +971,18 @@ function openApp(){
   document.getElementById('whoName').textContent = me.name;
   document.getElementById('whoEmail').textContent = me.email;
   fillProfile(me);
-  const y = new Date().getFullYear();
-  document.getElementById('yearSelect').innerHTML = [y-1, y, y+1].map(v => `<option ${String(v)===state.year?'selected':''}>${v}</option>`).join('');
+  const currentYear = new Date().getFullYear();
+  const firstYear = currentYear - 50;
+  const lastYear = currentYear + 50;
+  const selectedYear = Number.parseInt(state.year, 10);
+  const yearOptions = new Set();
+  for(let year = firstYear; year <= lastYear; year++) yearOptions.add(year);
+  // Preserve a previously selected/saved year even if it falls outside the default range.
+  if(Number.isInteger(selectedYear)) yearOptions.add(selectedYear);
+  document.getElementById('yearSelect').innerHTML = [...yearOptions]
+    .sort((a,b) => b-a)
+    .map(year => `<option value="${year}" ${String(year)===state.year?'selected':''}>${year}</option>`)
+    .join('');
   showMenu();
 }
 function fillProfile(p){
@@ -982,7 +993,7 @@ function fillProfile(p){
   document.getElementById('pMgr').textContent = p.manager || '—';
   document.getElementById('pHr').textContent = p.hr || '—';
 }
-function isOwnMode(){ return state.mode !== 'team' && state.mode !== 'admin' && state.mode !== 'hod'; }
+function isOwnMode(){ return state.mode !== 'team' && state.mode !== 'admin' && state.mode !== 'hod' && state.mode !== 'dashboard'; }
 /* money formatter (Indian style) */
 function r2(n){ return Math.round((Number(n) || 0) * 100) / 100; }
 function money(n){ return '₹ ' + r2(n).toLocaleString('en-IN', { minimumFractionDigits:2, maximumFractionDigits:2 }); }
@@ -994,7 +1005,19 @@ function showMenu(){
   saveDraft();
   state.mode = 'menu'; state.loadToken++; state.phase = 'menu'; resetData();
   state.target = null; state.subject = null; fillProfile(state.me);
-  show('teamCard', !!(state.me && state.me.is_manager)); show('adminCard', !!(state.me && state.me.is_admin)); show('hodCard', false); show('diagCard', !!(state.me && state.me.is_admin)); applyMenuTemplate();
+  /* V38: tabs by Designation (All Employees > Designation)
+     HOD = all tabs · Manager = up to Team Ratings · anyone else = Quarterly Appraisal, Self Rating, My Appraisals.
+     Super Admins (ADMIN_EMAILS in Zoho) always see every tab. */
+  const roleAdmin = !!(state.me && state.me.is_admin);
+  const desigKnown = !!(state.me && state.me.designation !== undefined);
+  const desig = String((state.me && state.me.designation) || '').trim().toLowerCase();
+  const desigHod = desig === 'hod' || desig === 'head of department', desigMgr = desig === 'manager';
+  let tabTeam, tabAdmin;
+  if(desigKnown){ tabTeam = roleAdmin || desigHod || desigMgr; tabAdmin = roleAdmin || desigHod; }
+  else { const roleHod = !!(state.me && state.me.is_hod), roleManager = !!(state.me && state.me.is_manager); tabTeam = roleManager || roleHod || roleAdmin; tabAdmin = roleHod || roleAdmin; }
+  const tabDashboard = desigKnown ? desigHod : !!(state.me && state.me.is_hod_designation);
+  show('teamCard', tabTeam); show('adminCard', tabAdmin); show('diagCard', tabAdmin);
+  show('dashboardCard', tabDashboard); applyMenuTemplate();
   show('choiceView', true); show('menuBtn', false); show('footerBar', false);
   show('yearBox', false); show('quarterRow', false); show('periodChips', false);
   document.getElementById('stepBanner').innerHTML = '';
@@ -1127,7 +1150,7 @@ function changeYear(){ if(state.busy){ document.getElementById('yearSelect').val
    A quarter opens at once from this browser tab's copy, and is checked against Zoho in the background.
    If Zoho has newer data (and nothing was typed yet) the page refreshes itself. Any save clears the copy. */
 const PA_CACHE = 'mega_pa_cache::';
-function paCacheKey(act, payload){ return PA_CACHE + [state.auth ? state.auth.email : '', act, payload.target || '', payload.quarter, payload.year].join('|'); }
+function paCacheKey(act, payload){ return PA_CACHE + [state.auth ? state.auth.email : '', currentTemplate() || 'unknown-template', act, payload.target || '', payload.quarter, payload.year].join('|'); }
 function paCacheGet(k){ try{ const x = JSON.parse(sessionStorage.getItem(k) || 'null'); return x && (Date.now() - x.t) < 30 * 60000 ? x.r : null; }catch(e){ return null; } }
 function paCachePut(k, r){ try{ sessionStorage.setItem(k, JSON.stringify({ t:Date.now(), r })); }catch(e){ paCacheClear(); } }
 function paCacheClear(){ try{ Object.keys(sessionStorage).filter(k => k.startsWith(PA_CACHE)).forEach(k => sessionStorage.removeItem(k)); }catch(e){} }
@@ -1153,7 +1176,11 @@ async function loadPeriod(){
     const act = state.mode === 'team' ? 'mgr_load' : state.mode === 'admin' ? 'admin_load' : state.mode === 'hod' ? 'hod_load' : 'load';
     const payload = { quarter:state.quarter, year:state.year };
     if(!isOwnMode()) payload.target = state.target;
-    const ck = paCacheKey(act, payload), cached = paCacheGet(ck), startedAt = Date.now();
+    const ck = paCacheKey(act, payload), startedAt = Date.now();
+    // V38 data integrity: manager/HOD/Super Admin views always read current Zoho records.
+    // Keep the existing fast cache for the employee's own appraisal view.
+    const alwaysFresh = state.mode === 'team' || state.mode === 'admin' || state.mode === 'hod';
+    const cached = alwaysFresh ? null : paCacheGet(ck);
     let r;
     if(cached){ r = cached; if(!state.cacheOnly) paRefreshInBackground(act, payload, ck, token, startedAt); }
     else { r = await call(act, payload); paCachePut(ck, r); }
@@ -1161,7 +1188,7 @@ async function loadPeriod(){
     if(token !== state.loadToken) return;
     if(isOwnMode()){ if(r.employee){ const keep = { is_manager:state.me.is_manager, is_admin:state.me.is_admin, is_hod:state.me.is_hod }; state.me = Object.assign(state.me || {}, r.employee); Object.assign(state.me, keep); } }
     else { state.subject = r.employee || {}; fillProfile(state.subject); }
-    state.mgrDone = !!r.mgr_done; state.finalDone = !!r.final_done; state.hodDone = !!r.hod_done; state.serverVersion = r.version || '';
+    state.mgrDone = !!r.mgr_done; state.hodDone = !!r.hod_done; state.serverVersion = r.version || '';
     state.phase = r.phase; state.revisionNumber = Number(r.revision_number || 0); state.revisionLabel = r.revision_label || (state.quarter + (state.revisionNumber > 0 ? '-R' + state.revisionNumber : '')); state.revisionMode = false;
     state.kras = (r.kras || []).map(k => ({ id:nid('k'), recId:String(k.id), name:k.name, description:k.description, weightage:num(k.weightage),
       goals:(k.goals || []).map(g => ({ id:nid('g'), recId:String(g.id), name:g.name, raw:String(g.html || ''), html:richFromServer(g.html, g.name), weightage:num(g.weightage), achievement:g.achievement || '',
@@ -1179,22 +1206,63 @@ async function loadPeriod(){
     }
     state.training = (r.training || []).map(t => ({ id:nid('t'), saved:true, need:t.need, benefit:t.benefit, fulfilled:t.fulfilled }));
     const rv = r.review || {};
+    // Final approval is confirmed by any persisted final-approval marker.
+    // Approved_By is an audit field written by the Super Admin save action.
+    const finalStatusText = String(rv.status || '').trim().toLowerCase();
+    const finalRatingText = String(rv.final_rating || '').trim();
+    const finalApprovedByText = String(rv.approved_by || '').trim();
+    // A rating label alone is not proof of Super Admin approval. Final is reached
+    // only when the approval audit field or approved status has been persisted.
+    state.finalDone = !!r.final_done || !!finalApprovedByText || finalStatusText === 'approved';
     state.texts = { facilitating:rv.facilitating || '', constraining:rv.constraining || '', outstanding:rv.outstanding || '', comments:rv.comments || '', learnings:rv.learnings || '' };
     state.overallRating = rv.overall || '';
     state.reviewStatus = rv.status || '';
-    state.managerRemark = rv.manager_remark || ''; state.managerScore = rv.manager_score || ''; state.selfScoreSaved = rv.final_score || '';
+    state.managerRemark = rv.manager_remark || '';
+    state.managerScore = rv.manager_score || '';
+    state.reviewManagerKra = rv.manager_kra || '';
+    state.reviewManagerRole = rv.manager_role || '';
+    if(state.managerScore === '' && (state.reviewManagerKra !== '' || state.reviewManagerRole !== '')){
+      state.managerScore = String(Number(state.reviewManagerKra || 0) + Number(state.reviewManagerRole || 0));
+    }
+    state.selfScoreSaved = rv.final_score || '';
     state.final = { rating:rv.final_rating || '', payout:rv.final_payout || '', remark:rv.final_remark || '', by:rv.approved_by || '' };
     let savedCo = ''; try{ savedCo = localStorage.getItem(companyKey()) || ''; }catch(e){}
     const emp = r.employee || {};
-    state.hod = { company:rv.company_score || ((state.mode === 'hod' || state.mode === 'admin') && !r.final_done ? savedCo : ''), ips:(r.final_done && rv.weighted_score) ? rv.weighted_score : '', weighted:rv.weighted_score || '', remark:rv.hod_remark || '', by:rv.hod_by || '',
+    state.hod = { company:rv.company_score || ((state.mode === 'hod' || state.mode === 'admin') && !state.finalDone ? savedCo : ''), ips:(state.finalDone && rv.weighted_score) ? rv.weighted_score : '', weighted:rv.weighted_score || '', remark:rv.hod_remark || '', by:rv.hod_by || '',
                   yv:emp.yearly_variable || '', ep:emp.emp_pct || '', cp:emp.comp_pct || '',
                   eligible:rv.eligible || '', empVar:rv.emp_var || '', compVar:rv.comp_var || '', payout:rv.payout || '' };
     state.final.payoutEdited = false;
-    if(state.mode === 'admin' && !r.final_done && state.final.payout === '' && r.mgr_done){ const c0 = hodCalc(); if(varSetupOk()) state.final.payout = String(c0.payout); }
+    /* V38: the Company Performance % already saved for this quarter is used for every employee (read-only) */
+    state.hod.companyLocked = false;
+    if((state.mode === 'admin' || state.mode === 'hod') && !state.finalDone && String(r.quarter_company_score || '').trim() !== ''){
+      state.hod.company = String(r.quarter_company_score).trim(); state.hod.companyLocked = true;
+    }
+    if(state.mode === 'admin' && !state.finalDone && state.final.payout === '' && r.mgr_done){ const c0 = hodCalc(); if(varSetupOk()) state.final.payout = String(c0.payout); }
     state.legacyPaf = currentTemplate() === 'qpa' && state.kras.some(k => (k.goals || []).some(g => String(g.raw || '').startsWith('[PAF]')));
     if(isQpa()){
-      if(state.phase === 'targets'){ if(!restoreDraft() || !state.kras.length || !state.kras.every(k => k.qi !== undefined)){ initQpa(); qpaPrefillPrev(token); } }
-      else { readQpaFromServer(rv); if(state.phase === 'rating' && state.mode !== 'view') restoreDraft(); }
+      if(state.phase === 'targets'){
+        const qpaDraftRestored = restoreDraft();
+        if(!qpaDraftRestored || !state.kras.length || !state.kras.every(k => k.qi !== undefined)){
+          initQpa();
+        }
+        /* Always check Zoho for the previous quarter's agreed-next-quarter plan.
+           qpaPrefillPrev will preserve any non-empty local draft values. */
+        qpaPrefillPrev(token);
+      }
+      else {
+        readQpaFromServer(rv);
+        // QPA manager score must use the QPA 80/20 formula, not the generic
+        // task/attribute weights used by legacy appraisal templates.
+        if(state.mgrDone){
+          const qpaManager = qpaScores('appr');
+          if(qpaManager.complete){
+            state.managerScore = String(qpaManager.total);
+            state.reviewManagerKra = String(qpaManager.kra);
+            state.reviewManagerRole = String(qpaManager.comp);
+          }
+        }
+        if(state.phase === 'rating' && state.mode !== 'view') restoreDraft();
+      }
     }
     else if(isLeader()){
       await loadPlanQuestions();
@@ -1390,7 +1458,7 @@ function renderBanner(){
     btn.disabled = state.busy;
     const who = (state.subject && state.subject.name) || state.target;
     const stTxt = state.finalDone ? 'FINAL — approved' + (state.final.rating ? ' · ' + state.final.rating : '') : state.mgrDone ? (isLeader() ? 'Plan submitted — waiting for HOD review' : 'Manager rating done — waiting for Super Admin') : p === 'done' ? 'Self rating done — waiting for manager rating' : 'Employee has not submitted self rating yet';
-    el.innerHTML = `<div class="step-banner ${state.finalDone ? 'done' : 'rating'}"><span class="num">${state.mode === 'team' ? 'MANAGER' : state.mode === 'hod' ? 'HOD' : 'SUPER ADMIN'}</span><div><div class="t">${esc(who)} — ${state.revisionLabel || state.quarter} ${state.year}</div><div class="d">${esc(stTxt)}</div></div>
+    el.innerHTML = `<div class="step-banner ${state.finalDone ? 'done' : 'rating'}"><span class="num">${state.mode === 'team' ? 'MANAGER' : state.mode === 'hod' ? 'HOD' : state.mode === 'dashboard' ? 'HOD DASHBOARD' : 'SUPER ADMIN'}</span><div><div class="t">${esc(who)} — ${state.revisionLabel || state.quarter} ${state.year}</div><div class="d">${esc(stTxt)}</div></div>
       <div class="steps"><span class="on">1 · Self</span><span class="${state.mgrDone?'on':''}">2 · Manager</span><span class="${state.finalDone?'on':''}">3 · Super Admin</span></div></div>`;
     return;
   }
@@ -1485,12 +1553,14 @@ function renderPage(){
   renderBanner();
   const body = document.getElementById('pageBody');
   if(state.phase === 'loading'){ body.innerHTML = '<div class="section"><div class="load-art"><div class="bars"><i></i><i></i><i></i><i></i><i></i></div><div class="t">Loading appraisal data…</div></div></div><div class="section"><div class="skel h"></div><div class="skel b"></div><div class="skel r"></div><div class="skel r"></div></div><div class="section"><div class="skel h"></div><div class="skel r"></div></div>'; return; }
-  if(state.phase === 'error'){ body.innerHTML = `<div class="section notice"><h3>Could not load</h3><p>Please check your internet connection. Nothing you typed is lost.</p><button class="solid" onclick="${state.mode==='rating'?'chooseRating()':state.mode==='team'&&!state.target?'chooseTeam()':state.mode==='admin'&&!state.target?'chooseAdmin()':state.mode==='hod'&&!state.target?'chooseHod()':'loadPeriod()'}">Try again</button> &nbsp; <button onclick="showMenu()">Back to menu</button></div>`; return; }
+  if(state.phase === 'error'){ body.innerHTML = `<div class="section notice"><h3>Could not load</h3><p>Please check your internet connection. Nothing you typed is lost.</p><button class="solid" onclick="${state.mode==='rating'?'chooseRating()':state.mode==='team'&&!state.target?'chooseTeam()':state.mode==='admin'&&!state.target?'chooseAdmin()':state.mode==='hod'&&!state.target?'chooseHod()':state.mode==='dashboard'&&!state.target?'chooseDashboard()':'loadPeriod()'}">Try again</button> &nbsp; <button onclick="showMenu()">Back to menu</button></div>`; return; }
   if(!isOwnMode()){
+    if(state.mode === 'dashboard' && !state.target){ body.innerHTML = dashboardHtml(); return; }
     if(!state.target){ body.innerHTML = queueHtml(); return; }
     body.innerHTML = `<div style="margin-bottom:12px;"><button class="small" onclick="backToQueue()">← Back to list</button></div>` +
       (state.phase === 'done' ? reviewHtml() : `<div class="section notice"><h3>Self rating not submitted yet</h3><p>This employee has not submitted the self rating for ${state.quarter} ${state.year}.</p></div>`);
     placeRoleAttributesLast();
+    if(state.finalDone) body.insertAdjacentHTML('beforeend', finalReviewSummaryHtml());
     if(state.mode === 'admin' && state.phase === 'done') body.insertAdjacentHTML('beforeend', reopenHtml());
     if(state.mode === 'admin'){
       const role = body.querySelector('[data-role-section="true"]');
@@ -1536,13 +1606,18 @@ function renderPage(){
       : isProject()
       ? projectHtml({ edit:false, self:isDone ? 'ro' : 'hide', mgr:pafShowMgr() ? 'ro' : 'hide', own:true }) + (!isDone ? `<div class="section notice"><h3>Need to change something?</h3><p>You can revise this form until you submit your self rating.</p><button class="solid" onclick="startProjectRevision()">Revise this form</button></div>` : '')
       : ratingHtml(true));
-    placeRoleAttributesLast(); renderScores(); renderOverall();
+    placeRoleAttributesLast();
+    // Show the Final Appraisal Summary only after Super Admin approval is confirmed.
+    if(state.finalDone) body.insertAdjacentHTML('beforeend', finalReviewSummaryHtml());
+    renderScores(); renderOverall();
     return;
   }
   body.innerHTML = isQpa() ? qpaHtml({ stage:state.phase === 'targets' ? 'targets' : state.phase === 'rating' ? 'self' : 'view' }) : isLeader() ? leaderHtml({ edit:state.phase === 'targets' }) : isProject() ? projectHtml({ edit:state.phase === 'targets', self:state.phase === 'targets' ? 'hide' : state.phase === 'done' ? 'ro' : 'edit', mgr:pafShowMgr() ? 'ro' : 'hide', own:true })
     : state.phase === 'targets' ? targetsHtml()
     : (state.phase === 'done' ? `<div class="lock-note">🔒 <div><b>${state.revisionLabel || state.quarter} ${state.year} is submitted and locked.</b> Nothing can be changed — you can only view it and download the PDF.</div></div>` : '') + ratingHtml(state.phase === 'done');
-  placeRoleAttributesLast(); renderScores(); renderOverall();
+  placeRoleAttributesLast();
+  if(state.finalDone) body.insertAdjacentHTML('beforeend', finalReviewSummaryHtml());
+  renderScores(); renderOverall();
 }
 async function startAppraisalRevision(){
   if(state.mode !== 'new' || state.phase !== 'rating' || state.busy) return;
@@ -2649,6 +2724,15 @@ function qAttr(ci){ return state.attributes.find(a => a.ci === ci); }
 function qo(obj, i){ if(!obj[i] || typeof obj[i] !== 'object') obj[i] = {}; return obj[i]; }
 function setQpaH(id, v){ state.qpa.h[id] = v; markUnsaved(); }
 function setQpaT(i, v){ qo(state.qpa.t, i).t = v; markUnsaved(); }
+function qpaHasIfRevised(){ return ['Q2','Q3','Q4'].includes(state.quarter); }
+function setQpaRevisionStatus(i, v){
+  const o = qo(state.qpa.t, i);
+  o.revisionStatus = v;
+  renderPage();
+  markUnsaved();
+}
+function setQpaNewTask(i, v){ qo(state.qpa.t, i).newTask = v; markUnsaved(); }
+function setQpaNewTaskDate(i, v){ qo(state.qpa.t, i).newTaskDate = v; markUnsaved(); }
 function setQpaTD(i, v){ qo(state.qpa.t, i).d = v; markUnsaved(); }
 function setQpaNP(i, f, v, j){ const o = qo(state.qpa.np || (state.qpa.np = []), i); if(f === 'mt'){ o.mt = o.mt || []; o.mt[j] = v; } else o[f] = v; markUnsaved(); }
 function setQpaMT(i, j, v){ const o = qo(state.qpa.t, i); o.mt = o.mt || []; o.mt[j] = v; markUnsaved(); }
@@ -2745,6 +2829,16 @@ function setQpaV(i, j, f, v){ const o = qo(state.qpa.a, i); if(j === null) o[f] 
 /* ---------- helpers ---------- */
 function qdIn(F, edit, v, on, ph, type){ if(F.print || !edit) return `<span class="qd-val">${esc(v) || (F.print ? '' : '—')}</span>`; return `<input ${type ? `type="${type}"` : ''} value="${esc(v)}" maxlength="500" ${ph ? `placeholder="${esc(ph)}"` : ''} onchange="${on}">`; }
 function qdTa(F, edit, v, on, rows, ph){ if(F.print || !edit) return `<div class="qd-val qd-pre">${esc(v) || (F.print ? '' : '—')}</div>`; return `<textarea maxlength="3000" rows="${rows || 2}" ${ph ? `placeholder="${esc(ph)}"` : ''} onchange="${on}">${esc(v)}</textarea>`; }
+/* Imported targets are read-only in the receiving quarter. The employee can still
+   choose Completed/Revised and enter a genuinely new task in the separate field. */
+function qdImportedIn(F, v, on, ph, type){
+  if(F.T && state.qpaPrefilled) return `<span class="qd-val">${esc(v) || '—'}</span>`;
+  return qdIn(F, F.T, v, on, ph, type);
+}
+function qdImportedTa(F, v, on, rows, ph){
+  if(F.T && state.qpaPrefilled) return `<div class="qd-val qd-pre">${esc(v) || '—'}</div>`;
+  return qdTa(F, F.T, v, on, rows, ph);
+}
 function qdSel(F, edit, v, on){ if(F.print || !edit) return `<span class="qd-val qd-c"><b>${esc(v) || (F.print ? '' : '—')}</b></span>`; return qSel(v, on); }
 function qdWrap(F, html){ return F.print ? html : `<div style="overflow-x:auto">${html}</div>`; }
 function qdTblOpen(F){ return `<table class="${F.print ? 'pa-grid' : 'paf-table'} qd-t">`; }
@@ -2794,7 +2888,13 @@ function qdKraRoles(h){ const nameIdx = (h[0] || '').toLowerCase() === 'no.' ? 1
 function qdKra(rows, F){
   const cfg = qpaCfg(); let hdr = rows[0].map(qdCell), roles = qdKraRoles(rows[0].map(qdT));
   if(!roles.includes('appr') && roles.includes('self')){ const si = roles.indexOf('self'); hdr.splice(si + 1, 0, 'Appraiser Rating<br>(1–5)'); roles.splice(si + 1, 0, 'appr'); }
+  /* Q2-Q4 only: one completion/revision status cell per KRA. Q1 remains unchanged. */
+  const showIfRevised = !!F.T && qpaHasIfRevised();
+  if(showIfRevised) hdr.push('If Revised');
   const vis = roles.map(r => F.T ? ['no','name','measure','weight','target','static'].includes(r) : ((r !== 'score') || F.showScore));
+  /* The extra header is appended above, so its visibility must be appended too.
+     This keeps the If Revised heading aligned with the one-per-KRA body cell. */
+  if(showIfRevised) vis.push(true);
   const ni = roles.indexOf('name');
   const labels = rows.slice(1).filter(r => qdT(r[ni])).map(r => r[ni]);
   const docRows = rows.slice(1);
@@ -2807,7 +2907,10 @@ function qdKra(rows, F){
       const jj = ms ? j : null; let tr = '<tr class="pa-avoid">';
       roles.forEach((r, ci) => { if(!vis[ci]) return;
         const span = ms && nm > 1 ? ` rowspan="${nm}"` : '';
-        const once = ['no','name','weight','self','appr','remark','score','scoreev'].includes(r) || (r === 'static' && ms);
+        /* In Self Rating, a Completed KRA has one current-quarter task for the whole KRA.
+           Render it once in the Quarterly Target column spanning all measure rows. */
+        const completedTaskForSelf = !F.T && r === 'target' && t.revisionStatus === 'Completed';
+        const once = ['no','name','weight','self','appr','remark','score','scoreev','ifrevised'].includes(r) || (r === 'static' && ms) || completedTaskForSelf;
         if(once && j > 0) return;
         const sp = once ? span : '';
         let v = '';
@@ -2815,8 +2918,16 @@ function qdKra(rows, F){
         else if(r === 'name') v = labels[i] ? qdCell(labels[i]) : `<b>${esc(k.n)}</b>`;
         else if(r === 'measure') v = ms ? esc(ms[j]) : qdCell(docRow[ci]) || esc(k.h || '');
         else if(r === 'weight') v = `<b>${pdfFmt(dw, 2)}</b>`;
-        else if(r === 'target') v = (ms ? qdIn(F, F.T, (t.mt || [])[j] || '', `setQpaMT(${i},${j},this.value)`) : qdTa(F, F.T, t.t || '', `setQpaT(${i},this.value)`, 2))
-          + (j === nm - 1 ? `<div class="qd-td"><span>Target date</span>${qdIn(F, F.T, t.d || '', `setQpaTD(${i},this.value)`, '', 'date')}</div>` : '');
+        else if(r === 'target'){
+          if(completedTaskForSelf){
+            /* Show only the employee-entered new task and its own new target date. */
+            v = `<div class="qd-val qd-pre">${esc(t.newTask || '')}</div>`
+              + `<div class="qd-td"><span>Target date</span><span class="qd-val">${esc(t.newTaskDate || '—')}</span></div>`;
+          }else{
+            v = (ms ? qdImportedIn(F, (t.mt || [])[j] || '', `setQpaMT(${i},${j},this.value)`) : qdImportedTa(F, t.t || '', `setQpaT(${i},this.value)`, 2))
+              + (j === nm - 1 ? `<div class="qd-td"><span>Target date</span>${qdImportedIn(F, t.d || '', `setQpaTD(${i},this.value)`, '', 'date')}</div>` : '');
+          }
+        }
         else if(r === 'actual') v = ms ? qdIn(F, F.E, (a.ma || [])[j] || '', `setQpaMA(${i},${j},this.value)`) : qdTa(F, F.E, a.a || '', `setQpaA(${i},this.value)`, 2);
         else if(r === 'variance') v = ms ? qdIn(F, F.E, (a.mv || [])[j] || '', `setQpaV(${i},${j},'v',this.value)`) : qdTa(F, F.E, a.v || '', `setQpaV(${i},null,'v',this.value)`, 2);
         else if(r === 'evidence') v = ms ? qdIn(F, F.E, (a.me || [])[j] || '', `setQpaV(${i},${j},'e',this.value)`) : qdTa(F, F.E, a.e || '', `setQpaV(${i},null,'e',this.value)`, 2);
@@ -2828,6 +2939,13 @@ function qdKra(rows, F){
         else v = ms ? '' : qdCell(docRow[ci]);
         const center = ['no','weight','self','appr','score'].includes(r) ? ' class="qd-c"' : '';
         tr += `<td${sp}${center}>${v}</td>`; });
+      /* One status dropdown per KRA, spanning all of its measure rows. */
+      if(showIfRevised && j === 0){
+        const status = String(t.revisionStatus || '');
+        let revisionCell = `<select aria-label="If Revised for ${esc(k.n)}" onchange="setQpaRevisionStatus(${i},this.value)"><option value="" ${status === '' ? 'selected' : ''}>— Select —</option><option value="Completed" ${status === 'Completed' ? 'selected' : ''}>Completed</option><option value="Revised" ${status === 'Revised' ? 'selected' : ''}>Revised</option></select>`;
+        if(status === 'Completed') revisionCell += `<div class="qd-td"><span>New task</span>${qdTa(F, F.T, t.newTask || '', `setQpaNewTask(${i},this.value)`, 2, 'Enter new task')}<span>New target date</span>${qdIn(F, F.T, t.newTaskDate || '', `setQpaNewTaskDate(${i},this.value)`, '', 'date')}</div>`;
+        tr += `<td${ms && nm > 1 ? ` rowspan="${nm}"` : ''}>${revisionCell}</td>`;
+      }
       body += tr + '</tr>';
     }
   });
@@ -2975,7 +3093,7 @@ function qpaDocHtml(o){
     if(F.print && pageBreak.includes(type) && out && !(type === 'guide' && sec === 'guide')) out += '</div><div class="pa-page pa-page2">';
     out += F.print ? `<div class="qd-sec"><div class="qd-h1">${esc(title)}</div>` : `<div class="section qd-sec"><div class="section-head"><h2>${esc(title)}</h2>${['mgr','reco'].includes(type) ? '<span class="weight-badge" style="border-color:#6D28D9;color:#6D28D9;background:#F1EBFD">Appraiser</span>' : ''}</div>`;
     open = true; };
-  if(F.T && state.qpaPrefilled && !F.print) out += `<div class="lock-note">✓ <div>Quarterly targets were filled from the <b>agreed priorities for the next quarter</b> saved in ${esc(state.qpaPrefilled)}. Change them if needed, then submit.</div></div>`;
+  if(F.T && state.qpaPrefilled && !F.print) out += `<div class="lock-note">✓ <div>Quarterly targets and target dates were loaded from the <b>agreed priorities for the next quarter</b> saved in ${esc(state.qpaPrefilled)}. Imported values are read-only. Use the If Revised dropdown to record completion or revision.</div></div>`;
   /* title block */
   out += `<div class="${F.print ? 'qd-title' : 'section qd-title'}">${F.print ? `<img class="pa-logo" src="${PDF_LOGO}" alt="MEGA">` : ''}${doc.title.map((t, i) => `<div class="${i === doc.title.length - 1 ? 'qd-pos' : 'qd-tl'}">${esc(t)}</div>`).join('')}</div>`;
   doc.items.forEach((it, n) => {
@@ -3077,7 +3195,13 @@ function validateQpaTargets(){
   const cfg = qpaCfg(); if(!cfg) return 'Template not found.';
   for(let i = 0; i < cfg.kras.length; i++){ const k = cfg.kras[i], t = state.qpa.t[i] || {};
     const ok = k.m ? (t.mt || []).some(x => String(x || '').trim()) : String(t.t || '').trim();
-    if(!ok) return `KRA ${i+1} (${k.n}): enter the quarterly target.`; }
+    if(!ok) return `KRA ${i+1} (${k.n}): enter the quarterly target.`;
+    if(qpaHasIfRevised()){
+      if(!['Completed','Revised'].includes(String(t.revisionStatus || ''))) return `KRA ${i+1} (${k.n}): select Completed or Revised in the If Revised column.`;
+      if(t.revisionStatus === 'Completed' && !String(t.newTask || '').trim()) return `KRA ${i+1} (${k.n}): enter the new task because the previous task is marked Completed.`;
+      if(t.revisionStatus === 'Completed' && !String(t.newTaskDate || '').trim()) return `KRA ${i+1} (${k.n}): enter the new target date for the completed task.`;
+    }
+  }
   return '';
 }
 async function submitQpaTargets(){
@@ -3167,7 +3291,7 @@ async function submitQpaManager(){
     saved = true;
   }catch(err){ errMsg = err.message; if(err.network || /already submitted/i.test(err.message)){ try{ const c = await call('mgr_load', { target:tg, quarter:q, year:y }); if(c.mgr_done) saved = true; }catch(e){} } }
   busyOverlay(null); lock(false);
-  if(saved){ await loadPeriod(); setStatus('✅ Appraiser rating submitted and locked. It now goes to the Super Admin.' + (res && res.qpa_warning ? ' ⚠ ' + res.qpa_warning : ''), !(res && res.qpa_warning)); }
+  if(saved){ await loadPeriod(); setStatus('✅ Appraiser rating submitted and locked. It now goes to the Super Admin.' + (res && res.qpa_warning ? ' ⚠ ' + res.qpa_warning : ''), !(res && res.qpa_warning)); if(state.mode === 'team'){ await loadQueue('team'); setStatus('✅ Appraiser rating submitted and locked. It now goes to the Super Admin.' + (res && res.qpa_warning ? ' ⚠ ' + res.qpa_warning : ''), !(res && res.qpa_warning)); } }
   else setStatus('❌ ' + errMsg + ' Your ratings are kept on screen — please try Submit again.', false);
 }
 
@@ -3178,18 +3302,89 @@ async function qpaPrefillPrev(token){
   try{
     const r = await call('qpa_prev', { quarter:pv.q, year:pv.y });
     if(token !== state.loadToken || state.phase !== 'targets' || !isQpa()) return;
-    const d = qpaJson(r.qpa_data); let np = d && Array.isArray(d.np) ? d.np : [];
-    if(!np.some(x => x && (x.t || x.d || (x.mt || []).some(Boolean)))){
-      np = []; (r.descs || []).forEach(t => { const g = qpaJson(String(t || '').replace(/^\[QPA\]/, '')); if(g && Number.isInteger(g.k) && g.n) np[g.k] = g.n; });
+
+    const cfg = qpaCfg();
+    if(!cfg || !Array.isArray(cfg.kras) || !cfg.kras.length) return;
+
+    const review = qpaJson(r.qpa_data);
+    const reviewNp = review && Array.isArray(review.np) ? review.np : [];
+    const np = cfg.kras.map((k, i) => {
+      const x = reviewNp[i] && typeof reviewNp[i] === 'object' ? reviewNp[i] : {};
+      return { t:String(x.t || ''), mt:Array.isArray(x.mt) ? x.mt.slice() : [], d:String(x.d || '') };
+    });
+    const hasPlan = x => !!(x && (
+      String(x.t || '').trim() ||
+      (Array.isArray(x.mt) && x.mt.some(v => String(v || '').trim())) ||
+      String(x.d || '').trim()
+    ));
+
+    /* Each [QPA] Goal Description is tied to its QPA template and KRA index.
+       Use the matching template's copy so this shared engine works for every
+       QPA template without mixing data between different template structures. */
+    const descs = Array.isArray(r.descs) ? r.descs : [];
+    descs.forEach(raw => {
+      const rawText = typeof raw === 'string' ? raw : String(raw && (raw.description || raw.Description) || '');
+      if(!rawText.startsWith('[QPA]')) return;
+      const g = qpaJson(rawText.slice(5));
+      if(!g || !g.n) return;
+      if(g.tpl && cfg.key && String(g.tpl).toLowerCase() !== String(cfg.key).toLowerCase()) return;
+      const i = Number(g.k);
+      if(!Number.isInteger(i) || i < 0 || i >= np.length) return;
+      const n = g.n;
+      const candidate = {
+        t:String(n.t || ''),
+        mt:Array.isArray(n.mt) ? n.mt.slice() : [],
+        d:String(n.d || '')
+      };
+      if(hasPlan(candidate)) np[i] = candidate;
+    });
+
+    if(!np.some(hasPlan)) {
+      /* No previous-quarter data exists on the server. Do not leave imported
+         targets from an older browser draft visible in this quarter.
+         Preserve only this quarter's revision/new-task controls. */
+      /* V37: keep targets the employee typed (restored from the browser draft) - only an
+         earlier import is cleared, so typed work is never lost. */
+      const priorLocal = state.qpa.t || [];
+      const wasImported = !!state.qpaPrefilled;
+      state.qpa.t = cfg.kras.map((k, i) => {
+        const local = priorLocal[i] || {};
+        return {
+          t:wasImported ? '' : String(local.t || ''),
+          mt:wasImported ? [] : (Array.isArray(local.mt) ? local.mt.slice() : []),
+          d:wasImported ? '' : String(local.d || ''),
+          revisionStatus:String(local.revisionStatus || ''),
+          newTask:String(local.newTask || ''),
+          newTaskDate:String(local.newTaskDate || '')
+        };
+      });
+      state.qpaPrefilled = '';
+      renderPage();
+      setStatus('No agreed next-quarter priorities were found in ' + pv.q + ' ' + pv.y + ' - enter this quarter\'s targets.', null);
+      return;
     }
-    if(!np.some(x => x && (x.t || x.d || (x.mt || []).some(Boolean)))) return;
-    const typed = (state.qpa.t || []).some(t => t && (String(t.t || '').trim() || (t.mt || []).some(x => String(x || '').trim())));
-    if(typed) return;
-    state.qpa.t = qpaCfg().kras.map((k, i) => { const x = np[i] || {}; return { t:x.t || '', mt:(x.mt || []).slice(), d:x.d || '' }; });
+
+    /* Previous-quarter next-quarter priorities become this quarter's targets.
+       Keep only this quarter's revision/new-task controls from the local draft. */
+    const priorLocal = state.qpa.t || [];
+    state.qpa.t = cfg.kras.map((k, i) => {
+      const x = np[i] || {};
+      const local = priorLocal[i] || {};
+      return {
+        t:String(x.t || ''),
+        mt:Array.isArray(x.mt) ? x.mt.slice() : [],
+        d:String(x.d || ''),
+        revisionStatus:String(local.revisionStatus || ''),
+        newTask:String(local.newTask || ''),
+        newTaskDate:String(local.newTaskDate || '')
+      };
+    });
     state.qpaPrefilled = pv.q + ' ' + pv.y;
     renderPage();
-    setStatus('✓ Quarterly targets filled from the agreed priorities of ' + pv.q + ' ' + pv.y + '. Check them and click Submit Targets.', true);
-  }catch(e){}
+    setStatus('✓ Loaded the agreed next-quarter priorities and dates from ' + pv.q + ' ' + pv.y + '. Imported targets and dates are read-only.', true);
+  }catch(e){
+    setStatus('Could not load the agreed next-quarter priorities from ' + pv.q + ' ' + pv.y + ': ' + (e.message || 'Please retry.'), false);
+  }
 }
 
 /* ---- PDF: the same document, printed (landscape) ---- */
@@ -3198,7 +3393,7 @@ function qpaPdfModel(base){ return Object.assign(base, { template:'qpa' }); }
 
 /* ======================= STATUS / DRAFT ======================= */
 function setStatus(msg, ok){ const s = document.getElementById('statusText'); s.textContent = msg; s.classList.remove('ok','bad'); if(ok===true) s.classList.add('ok'); if(ok===false) s.classList.add('bad'); }
-function draftKey(){ return `mega_pa3::${state.me ? state.me.email : ''}::${state.quarter}::${state.year}::${state.phase}`; }
+function draftKey(){ return `mega_pa3::${state.me ? state.me.email : ''}::${currentTemplate() || 'unknown-template'}::${state.quarter}::${state.year}::${state.phase}`; }
 function markUnsaved(){ state.editedAt = Date.now(); if(!isOwnMode()){ setStatus('Not submitted yet — click the Submit button when ready.', null); return; } if(state.phase !== 'targets' && state.phase !== 'rating') return; saveDraft(); setStatus('Draft kept in this browser — remember to submit.', null); }
 function saveDraft(){
   if(state.mode === 'view' || !isOwnMode()) return;
@@ -3341,7 +3536,7 @@ async function submitRating(){
 }
 
 /* ======================= MANAGER / SUPER ADMIN ======================= */
-const STAGE_TXT = { self_done:['Waiting for manager','s1'], manager_done:['Manager rated — waiting Super Admin','s2'], hod_done:['Waiting Super Admin','s2'], final:['Final ✓','s3'] };
+const STAGE_TXT = { self_done:['Waiting for manager','s1'], manager_done:['Submitted — waiting for Super Admin','s2'], hod_done:['Submitted — waiting for Super Admin','s2'], final:['Final ✓','s3'] };
 const FIRST_STAGE = { team:'self_done', hod:'manager_done', admin:'manager_done' };
 function isFirst(kind, st){ return st === FIRST_STAGE[kind] || (kind === 'admin' && st === 'hod_done'); }
 async function loadQueue(kind){
@@ -3349,33 +3544,162 @@ async function loadQueue(kind){
   show('choiceView', false); show('menuBtn', true); show('footerBar', true);
   show('yearBox', false); show('quarterRow', false); show('periodChips', false);
   state.phase = 'loading'; resetData(); renderPage();
-  setStatus(kind === 'team' ? 'Loading your team…' : kind === 'hod' ? 'Loading your department…' : 'Loading appraisals for final review…', null);
+  setStatus(kind === 'team' ? 'Loading your team…' : kind === 'hod' ? 'Loading your department…' : kind === 'dashboard' ? 'Loading company appraisal dashboard…' : 'Loading appraisals for final review…', null);
   const token = ++state.loadToken;
   try{
-    const r = await call(kind === 'team' ? 'team' : kind === 'hod' ? 'hod_queue' : 'admin_queue', {});
+    const actionMap = { team:'team', hod:'hod_queue', admin:'admin_queue', dashboard:'dashboard_queue' };
+    const r = await call(actionMap[kind], {});
     if(token !== state.loadToken) return;
     const order = { self_done:0, manager_done:1, hod_done:2, final:3 };
     const first = FIRST_STAGE[kind];
     state.queue = (r.queue || []).map(q => Object.assign(q, { year:String(q.year).replace(/\.0+$/,'') }))
       .sort((a,b) => ((isFirst(kind, a.stage) ? -1 : order[a.stage]) - (isFirst(kind, b.stage) ? -1 : order[b.stage])) || (Number(b.year) - Number(a.year)) || (Q_ORDER[b.quarter] - Q_ORDER[a.quarter]));
     state.team = r.team || [];
+    // Prefer the score included in the queue response. For legacy rows where the
+    // Review summary does not contain Manager_Final_Score, use a previously
+    // hydrated score cache, then hydrate missing values BEFORE rendering the table.
+    // This prevents the temporary "—" flash while the secondary load request runs.
+    restoreQueueManagerScoreCache(state.queue);
+    if(kind !== 'dashboard'){ await hydrateQueueManagerScores(state.queue, token); }
+    if(token !== state.loadToken) return;
     state.phase = 'queue'; renderPage();
     const pend = state.queue.filter(q => isFirst(kind, q.stage)).length;
-    setStatus((pend ? pend + ' appraisal(s) waiting for you.' : 'Nothing waiting for you right now.') + ' · ' + state.queue.length + ' total · server v' + (r.version || 'old — update the Zoho function'), true);
+    setStatus(kind === 'dashboard' ? ('Dashboard loaded · ' + state.queue.length + ' appraisal record(s) · server v' + (r.version || 'unknown')) : (pend ? pend + ' appraisal(s) waiting for you.' : 'Nothing waiting for you right now.') + ' · ' + state.queue.length + ' total · server v' + (r.version || 'old — update the Zoho function'), true);
   }catch(err){
     if(token !== state.loadToken) return;
     state.phase = 'error'; renderPage(); setStatus('❌ ' + err.message, false);
   }
 }
+function queueManagerScoreCacheKey(q){
+  return 'pa_v38_mgr_score_' + String(q.email || '').trim().toLowerCase() + '_' + String(q.quarter || '') + '_' + String(q.year || '');
+}
+function restoreQueueManagerScoreCache(queue){
+  (queue || []).forEach(q => {
+    if(!q || q.manager_score !== '' && q.manager_score !== null && q.manager_score !== undefined) return;
+    try{
+      const cached = localStorage.getItem(queueManagerScoreCacheKey(q));
+      if(cached !== null && cached !== '') q.manager_score = cached;
+    }catch(e){}
+  });
+}
+function saveQueueManagerScoreCache(q, score){
+  try{ localStorage.setItem(queueManagerScoreCacheKey(q), String(score)); }catch(e){}
+}
+async function hydrateQueueManagerScores(queue, token){
+  // Only fetch rows whose first queue response and local cache both lack a score.
+  const pending = (queue || []).filter(q => q && q.email && q.quarter && q.year &&
+    (q.is_qpa || ((q.manager_score === '' || q.manager_score === null || q.manager_score === undefined) &&
+    (q.stage === 'manager_done' || q.stage === 'hod_done' || q.stage === 'final'))));
+  await Promise.all(pending.map(async q => {
+    try{
+      const d = await call('mgr_load', { target:q.email, quarter:q.quarter, year:q.year });
+      const rv = d.review || {};
+      let score = rv.manager_score;
+      if(d.final_done) q.stage = 'final';
+      else if(d.mgr_done) q.stage = 'manager_done';
+      if(score === '' || score === null || score === undefined){
+        let total = 0, found = false;
+        (d.kras || []).forEach(k => (k.goals || []).forEach(g => {
+          const rating = String(g.appraiser_rating || '');
+          const weight = Number(g.weightage || 0);
+          if(/^[1-5]$/.test(rating)){ total += weight * RATING_PCT[Number(rating)] / 100; found = true; }
+        }));
+        if(q.is_qpa){
+          total = 0; found = false;
+          (d.kras || []).forEach(k => {
+            const goals = (k.goals || []).filter(g => /^[1-5]$/.test(String(g.appraiser_rating || '')));
+            if(!goals.length) return;
+            let weighted = 0, weights = 0;
+            goals.forEach(g => { const w = Number(g.weightage || 0); weighted += (Number(g.appraiser_rating) / 5) * (w > 0 ? w : 1); weights += w > 0 ? w : 1; });
+            const pct = weights ? weighted / weights : 0;
+            total += Number(k.weightage || 0) * pct; found = true;
+          });
+          const attrs = (d.attributes || []).filter(a => /^[1-5]$/.test(String(a.appraiser_rating || '')));
+          if(attrs.length){ total += (attrs.reduce((s,a) => s + Number(a.appraiser_rating), 0) / attrs.length / 5) * 20; found = true; }
+        } else {
+          (d.attributes || []).forEach(a => {
+            const rating = String(a.appraiser_rating || '');
+            const weight = Number(a.weightage || 0);
+            if(/^[1-5]$/.test(rating)){ total += weight * RATING_PCT[Number(rating)] / 100; found = true; }
+          });
+        }
+        if(found) score = String(Math.round(total * 100) / 100);
+      }
+      if(score !== '' && score !== null && score !== undefined){
+        q.manager_score = String(score);
+        saveQueueManagerScoreCache(q, score);
+      }
+      if(rv.manager_kra !== undefined) q.manager_kra = rv.manager_kra;
+      if(rv.manager_role !== undefined) q.manager_role = rv.manager_role;
+    }catch(e){ /* queue remains usable; details can still load */ }
+  }));
+}
 function chooseTeam(){ loadQueue('team'); }
 function chooseAdmin(){ loadQueue('admin'); }
 function chooseHod(){ loadQueue('hod'); }
+function chooseDashboard(){
+  state.dashboardFilters = { department:'All', quarter:'All', year:'All', status:'All' };
+  loadQueue('dashboard');
+}
 function backToQueue(){ if(state.busy) return; loadQueue(state.mode); }
 function openReview(i){
   const q = state.queue[i]; if(!q || state.busy) return;
   state.target = q.email; state.quarter = q.quarter; state.year = q.year;
   window.scrollTo(0,0);
   loadPeriod();
+}
+function setDashboardFilter(key, value){
+  if(!state.dashboardFilters) state.dashboardFilters = { department:'All', quarter:'All', year:'All', status:'All' };
+  state.dashboardFilters[key] = value;
+  renderPage();
+}
+function dashboardHtml(){
+  const all = state.queue || [];
+  const f = state.dashboardFilters || { department:'All', quarter:'All', year:'All', status:'All' };
+  const unique = key => [...new Set(all.map(q => String(q[key] || '').trim()).filter(Boolean))].sort();
+  const departments = unique('department'), quarters = unique('quarter'), years = unique('year');
+  const rows = all.filter(q =>
+    (f.department === 'All' || q.department === f.department) &&
+    (f.quarter === 'All' || q.quarter === f.quarter) &&
+    (f.year === 'All' || q.year === f.year) &&
+    (f.status === 'All' || q.status === f.status)
+  );
+  const count = key => rows.filter(q => q[key] !== '' && q[key] !== null && q[key] !== undefined).length;
+  const moneyCell = v => v !== '' && v !== null && v !== undefined ? money(v) : '—';
+  const scoreCell = v => v !== '' && v !== null && v !== undefined ? esc(v) : '—';
+  const options = (items, selected) => `<option value="All" ${selected === 'All' ? 'selected' : ''}>All</option>` + items.map(v => `<option value="${esc(v)}" ${selected === v ? 'selected' : ''}>${esc(v)}</option>`).join('');
+  const tableRows = rows.map(q => `<tr>
+    <td><b>${esc(q.name || '—')}</b></td><td>${esc(q.employee_id || '—')}</td>
+    <td>${esc(q.department || '—')}</td><td>${esc(q.designation || '—')}</td>
+    <td>${esc(q.manager || '—')}</td><td>${esc(q.quarter || '—')} ${esc(q.year || '')}</td>
+    <td>${scoreCell(q.self_score)}</td><td>${scoreCell(q.manager_score)}</td>
+    <td>${moneyCell(q.eligible)}</td>
+    <td>${moneyCell(q.emp_var)}</td><td>${moneyCell(q.comp_var)}</td>
+    <td>${moneyCell(q.payout)}</td><td>${moneyCell(q.final_payout)}</td>
+    <td>${esc(q.final_rating || 'Pending')}</td><td>${esc(q.status || 'Pending')}</td>
+  </tr>`).join('');
+  const approved = rows.filter(q => String(q.status || '').trim().toLowerCase() === 'approved').length;
+  return `<div class="section">
+    <div class="section-head"><h2>📊 Company Performance Dashboard</h2><span class="weight-badge">${rows.length} appraisal record(s)</span></div>
+    <div class="note">HOD read-only report. Figures are retrieved from saved employee and appraisal records.</div>
+    <div class="tb-grid">
+      <div><label>Department</label><select onchange="setDashboardFilter('department',this.value)">${options(departments,f.department)}</select></div>
+      <div><label>Quarter</label><select onchange="setDashboardFilter('quarter',this.value)">${options(quarters,f.quarter)}</select></div>
+      <div><label>Financial Year</label><select onchange="setDashboardFilter('year',this.value)">${options(years,f.year)}</select></div>
+      <div><label>Appraisal Status</label><select onchange="setDashboardFilter('status',this.value)">${options(unique('status'),f.status)}</select></div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:16px 0;">
+      <div class="note"><b>Total Records</b><h2>${rows.length}</h2></div>
+      <div class="note"><b>Self Submitted</b><h2>${count('self_score')}</h2></div>
+      <div class="note"><b>Manager Rated</b><h2>${count('manager_score')}</h2></div>
+      <div class="note"><b>Final Approved</b><h2>${approved}</h2></div>
+    </div>
+    <div style="overflow-x:auto;"><table class="q-table" style="min-width:1650px;">
+      <thead><tr><th>Employee Name</th><th>Employee ID</th><th>Department</th><th>Designation</th><th>Reporting Manager</th><th>Quarter / Year</th><th>Self Score</th><th>Manager Score</th><th>Eligible Variable</th><th>Individual Earned</th><th>Company Earned</th><th>Calculated Payout</th><th>Final Payout</th><th>Final Rating</th><th>Status</th></tr></thead>
+      <tbody>${tableRows || '<tr><td colspan="15" style="text-align:center;">No appraisal records found for the selected filters.</td></tr>'}</tbody>
+    </table></div>
+    <div class="note" style="margin-top:12px;"><b>Note:</b> Blank values indicate that the relevant appraisal stage or variable-pay value has not yet been saved. They are not treated as zero.</div>
+  </div>`;
 }
 function queueHtml(){
   const kind = state.mode;
@@ -3438,6 +3762,58 @@ function periodHtml(){
     ${rows ? `<div style="overflow-x:auto;"><table class="q-table"><thead><tr><th>Employee</th><th>Quarters</th><th>Calculated</th><th>Target</th><th>Individual earned</th><th>Company earned</th><th>Total earned</th><th>Achievement</th><th>Not earned</th></tr></thead><tbody>${rows}
       <tr><td colspan="3"><b>Total</b></td><td><b>${money(t.tg)}</b></td><td><b>${money(t.i)}</b></td><td><b>${money(t.c)}</b></td><td><b>${money(t.p)}</b></td><td>${t.tg ? fmt(t.p * 100 / t.tg) + '%' : '—'}</td><td><b>${money(t.tg - t.p)}</b></td></tr></tbody></table></div>`
       : '<div class="empty">No appraisals in this period.</div>'}
+  </div>`;
+}
+function performanceBand(score){
+  const n = Number(score);
+  if(score === '' || score === null || score === undefined || !Number.isFinite(n)) return '';
+  if(n >= 90) return 'Outstanding';
+  if(n >= 80) return 'Very Good';
+  if(n >= 70) return 'Good / Meets Expectations';
+  if(n >= 60) return 'Needs Improvement';
+  return 'Unsatisfactory';
+}
+function finalReviewSummaryHtml(){
+  // Employee-only summary, visible only after the saved Super Admin final approval.
+  if(state.mode !== 'view' || !state.finalDone) return '';
+  const employee = state.me || state.subject || {};
+  const name = employee.name || state.target || '—';
+  const department = employee.department || '—';
+  const quarter = (state.revisionLabel || state.quarter) + ' ' + state.year;
+  const selfScore = state.selfScoreSaved !== '' ? fmt(state.selfScoreSaved) : '—';
+  const managerScoreValue = state.managerScore !== '' ? state.managerScore :
+    ((state.reviewManagerKra !== '' || state.reviewManagerRole !== '') ?
+      (Number(state.reviewManagerKra || 0) + Number(state.reviewManagerRole || 0)) : '');
+  const managerScore = managerScoreValue !== '' ? fmt(managerScoreValue) : '—';
+  const individualEarned = state.hod.empVar !== '' ? money(state.hod.empVar) : '—';
+  const companyEarned = state.hod.compVar !== '' ? money(state.hod.compVar) : '—';
+  const totalEarned = state.hod.payout !== '' ? money(state.hod.payout) : '—';
+  const calculatedPayout = state.hod.payout !== '' ? money(state.hod.payout) : '—';
+  const finalPayout = state.final.payout !== '' ? money(state.final.payout) : calculatedPayout;
+  // Preserve the Super Admin's chosen rating. If it is blank on an already-approved
+  // appraisal, display the existing score-band category as a read-only fallback.
+  const finalRating = state.final.rating || performanceBand(managerScoreValue || state.selfScoreSaved) || '—';
+  return `<div class="section" id="finalReviewSummary">
+    <div class="section-head">
+      <h2>Final Appraisal Summary</h2>
+      <span class="weight-badge" style="border-color:var(--green);color:var(--green);background:#EAF7F0;">Approved</span>
+    </div>
+    <div style="overflow-x:auto;">
+      <table class="q-table" style="min-width:1250px;">
+        <thead><tr>
+          <th>Employee</th><th>Department</th><th>Quarter</th><th>Self Score</th>
+          <th>Manager Score</th><th>Individual Earned</th><th>Company Earned</th>
+          <th>Total Earned</th><th>Calculated Payout</th><th>Final Payout</th><th>Final Rating</th>
+        </tr></thead>
+        <tbody><tr>
+          <td><b>${esc(name)}</b></td><td>${esc(department)}</td><td>${esc(quarter)}</td>
+          <td>${esc(selfScore)}</td><td>${esc(managerScore)}</td>
+          <td>${esc(individualEarned)}</td><td>${esc(companyEarned)}</td>
+          <td><b>${esc(totalEarned)}</b></td><td>${esc(calculatedPayout)}</td>
+          <td><b>${esc(finalPayout)}</b></td><td><b>${esc(finalRating)}</b></td>
+        </tr></tbody>
+      </table>
+    </div>
   </div>`;
 }
 function reviewHtml(){
@@ -3572,7 +3948,7 @@ function hodBoxHtml(canEdit){
       <tr><td>Company % (Individual + Company = 100)</td><td>${canEdit ? inp('cp', state.hod.cp, 'e.g. 10', 'max="100"') + ' %' : (state.hod.cp !== '' ? fmt(c.cp) + '%' : 'Not configured')}</td></tr>
       <tr><td>Individual component target = quarterly target × Individual %</td><td>${ro('vIT', money(c.empPart))}</td></tr>
       <tr><td>Company component target = quarterly target × Company %</td><td>${ro('vCT', money(c.compPart))}</td></tr>
-      <tr><td>Company performance % ${canEdit ? '<span class="req">*</span>' : ''}</td><td>${canEdit ? inp('company', state.hod.company, 'e.g. 90', 'max="100"') + ' %' : (state.hod.company !== '' ? esc(state.hod.company) + '%' : '—')}</td></tr>
+      <tr><td>Company performance % ${canEdit && !state.hod.companyLocked ? '<span class="req">*</span>' : ''}</td><td>${canEdit && !state.hod.companyLocked ? inp('company', state.hod.company, 'e.g. 90', 'max="100"') + ' %' : (state.hod.company !== '' ? esc(state.hod.company) + '%' : '—')}${canEdit && state.hod.companyLocked ? ' <span class="note" style="font-size:11px">(set for all employees of ' + esc(state.quarter + ' ' + state.year) + ')</span>' : ''}${canEdit && !state.hod.companyLocked ? ' <span class="note" style="font-size:11px">(the first value saved is used for every employee of this quarter)</span>' : ''}</td></tr>
       <tr><td>Appraisal payout eligibility (individual performance)</td><td>${ro('hodEligibility', fmt(c.eligibilityPct) + '%')}</td></tr>
       <tr><td>Individual variable = eligible quarter payout × Individual %</td><td>${ro('hodEmpVar', money(shown.empVar))}</td></tr>
       <tr><td>Company variable = eligible quarter payout × Company %</td><td>${ro('hodCompVar', money(shown.compVar))}</td></tr>
@@ -3656,7 +4032,13 @@ async function submitManager(){
     }
   }
   busyOverlay(null); lock(false);
-  if(saved){ await loadPeriod(); setStatus('✅ Manager rating submitted and locked. It now goes to the Super Admin.', true); }
+  if(saved){
+    // Reload the appraisal from Zoho, then refresh the team queue so the row changes
+    // from Review to View and shows the submitted/waiting-for-Super-Admin state.
+    await loadPeriod();
+    if(state.mode === 'team') await loadQueue('team');
+    setStatus('✅ Manager rating submitted and locked. Status: Submitted — waiting for Super Admin. The action is now View.', true);
+  }
   else setStatus('❌ ' + errMsg + ' Your ratings are kept on screen — please try Submit again.', false);
 }
 async function submitFinal(){
@@ -3687,7 +4069,7 @@ async function submitFinal(){
     }
   }
   busyOverlay(null); lock(false);
-  if(saved){ await loadPeriod(); setStatus('✅ Appraisal approved and final. The employee has been emailed.', true); }
+  if(saved){ paCacheClear(); await loadPeriod(); setStatus('✅ Appraisal approved and final. The employee has been emailed.', true); }
   else setStatus('❌ ' + errMsg, false);
 }
 
