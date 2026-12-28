@@ -416,7 +416,7 @@ const API = {
   URL: "https://mega-appraisal.kunaljoshi8793.workers.dev",
   TIMEOUT_MS: 90000
 };
-const PAGE_VERSION = '45', NEED_SERVER = 41;
+const PAGE_VERSION = '46', NEED_SERVER = 42;
 const KRA_SHARE = 80, ROLE_SHARE = 20;                       // total 100; no role attributes → targets 100
 const RATING_PCT = { 5:100, 4:80, 3:60, 2:40, 1:20 };        // linear: rating ÷ 5 × 100 (= rating/25 policy) — must match the Creator function
 const RATING_LABELS = { 5:'5 - Outstanding', 4:'4 - Very Good', 3:'3 - Good', 2:'2 - Fair', 1:'1 - Poor' };
@@ -4027,7 +4027,12 @@ async function submitManager(){
     busyOverlay('Verifying saved manager rating…');
     const check = await call('mgr_load', { target:tg, quarter:q, year:y });
     const savedManagerScore = check && check.review ? check.review.manager_score : '';
+    const saveResponseScore = saveResult ? saveResult.manager_score : '';
     if(check && (check.mgr_done || check.final_done) && savedManagerScore !== '' && savedManagerScore !== null && savedManagerScore !== undefined) saved = true;
+    else if(saveResult && saveResult.review_saved === true && saveResponseScore !== '' && saveResponseScore !== null && saveResponseScore !== undefined) {
+      // API V42 has already read the exact Review_Report row back and verified this score.
+      saved = true;
+    }
     else errMsg = (saveResult && saveResult.message) || 'Zoho returned success, but Manager_Final_Score is still blank in Review_Report. Check the Zoho API response and the three Manager score field link names.';
   }catch(err){
     errMsg = err.message;
@@ -4189,4 +4194,3 @@ window.addEventListener('beforeunload', e => { saveDraft(); if(state.busy){ e.pr
 
 
 
-⋮⋮⋮⋮
