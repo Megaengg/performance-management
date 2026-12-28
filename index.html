@@ -416,7 +416,7 @@ const API = {
   URL: "https://mega-appraisal.kunaljoshi8793.workers.dev",
   TIMEOUT_MS: 90000
 };
-const PAGE_VERSION = '44', NEED_SERVER = 40;
+const PAGE_VERSION = '45', NEED_SERVER = 41;
 const KRA_SHARE = 80, ROLE_SHARE = 20;                       // total 100; no role attributes → targets 100
 const RATING_PCT = { 5:100, 4:80, 3:60, 2:40, 1:20 };        // linear: rating ÷ 5 × 100 (= rating/25 policy) — must match the Creator function
 const RATING_LABELS = { 5:'5 - Outstanding', 4:'4 - Very Good', 3:'3 - Good', 2:'2 - Fair', 1:'1 - Poor' };
@@ -4015,21 +4015,25 @@ async function submitManager(){
   lock(true); busyOverlay('Saving manager rating…');
   let saved = false, errMsg = '';
   try{
-    await call('mgr_save', { target:tg, quarter:q, year:y,
+    const saveResult = await call('mgr_save', { target:tg, quarter:q, year:y,
       goals:state.kras.flatMap(k => k.goals).map(g => ({ id:g.recId, appraiser_rating:String(g.apprRating) })),
       attributes:state.attributes.map(a => ({ id:a.recId, appraiser_rating:String(a.apprRating) })),
       manager_remark:state.managerRemark || '', comments:state.texts.comments || '' });
-    // A successful HTTP/API response is not enough: confirm that Zoho now returns
-    // the persisted manager-submission marker before changing the queue status.
+    if(saveResult && saveResult.review_saved === false){
+      throw new Error(saveResult.message || 'Zoho did not confirm saving the manager score to Review_Report.');
+    }
+    // A successful API response is not enough: confirm the saved Manager_Final_Score
+    // through a fresh read of the same employee and quarter before refreshing queues.
     busyOverlay('Verifying saved manager rating…');
     const check = await call('mgr_load', { target:tg, quarter:q, year:y });
-    if(check.final_done || check.hod_done || check.mgr_done) saved = true;
-    else errMsg = 'Zoho accepted the save request but the Review record does not yet show a submitted manager rating. Please check the Review_Report record before retrying.';
+    const savedManagerScore = check && check.review ? check.review.manager_score : '';
+    if(check && (check.mgr_done || check.final_done) && savedManagerScore !== '' && savedManagerScore !== null && savedManagerScore !== undefined) saved = true;
+    else errMsg = (saveResult && saveResult.message) || 'Zoho returned success, but Manager_Final_Score is still blank in Review_Report. Check the Zoho API response and the three Manager score field link names.';
   }catch(err){
     errMsg = err.message;
     if(err.network || /already submitted/i.test(err.message)){
       busyOverlay('Checking whether your rating reached Zoho…');
-      try{ const chk = await call('mgr_load', { target:tg, quarter:q, year:y }); if(chk.final_done || chk.hod_done || chk.mgr_done) saved = true; }catch(e){}
+      try{ const chk = await call('mgr_load', { target:tg, quarter:q, year:y }); const ms = chk && chk.review ? chk.review.manager_score : ''; if(chk && (chk.mgr_done || chk.final_done) && ms !== '' && ms !== null && ms !== undefined) saved = true; }catch(e){}
     }
   }
   busyOverlay(null); lock(false);
@@ -4185,3 +4189,4 @@ window.addEventListener('beforeunload', e => { saveDraft(); if(state.busy){ e.pr
 
 
 
+⋮⋮⋮⋮
