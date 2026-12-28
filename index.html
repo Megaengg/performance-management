@@ -416,7 +416,7 @@ const API = {
   URL: "https://mega-appraisal.kunaljoshi8793.workers.dev",
   TIMEOUT_MS: 90000
 };
-const PAGE_VERSION = '48', NEED_SERVER = 43;
+const PAGE_VERSION = '49', NEED_SERVER = 45;
 const KRA_SHARE = 80, ROLE_SHARE = 20;                       // total 100; no role attributes → targets 100
 const RATING_PCT = { 5:100, 4:80, 3:60, 2:40, 1:20 };        // linear: rating ÷ 5 × 100 (= rating/25 policy) — must match the Creator function
 const RATING_LABELS = { 5:'5 - Outstanding', 4:'4 - Very Good', 3:'3 - Good', 2:'2 - Fair', 1:'1 - Poor' };
@@ -3272,6 +3272,24 @@ async function submitQpaSelf(){
     setStatus('✅ Self appraisal submitted. This quarter is now locked.' + (res && res.qpa_warning ? ' ⚠ ' + res.qpa_warning : ''), !(res && res.qpa_warning)); }
   else setStatus('❌ ' + errMsg + ' Your entries are kept — please try Submit again.', false);
 }
+/* ---- manager save confirmation ----
+   Creator derives Manager score from the saved Goal / Role Attribute ratings.
+   Retry the read briefly because Creator report reads can lag behind successful writes.
+   This is read-only: it never repeats the manager-save operation. */
+async function verifyManagerSaved(target, quarter, year){
+  for(let attempt = 0; attempt < 6; attempt++){
+    try{
+      const check = await call('mgr_load', { target, quarter, year });
+      const review = check && check.review ? check.review : {};
+      const score = (review.manager_score !== '' && review.manager_score !== null && review.manager_score !== undefined)
+        ? review.manager_score : (check ? check.manager_score : '');
+      if(check && (check.mgr_done || check.final_done) &&
+         score !== '' && score !== null && score !== undefined) return true;
+    }catch(e){}
+    if(attempt < 5) await new Promise(resolve => setTimeout(resolve, 700 * (attempt + 1)));
+  }
+  return false;
+}
 /* ---- manager ---- */
 async function submitQpaManager(){
   if(state.busy) return;
@@ -3292,29 +3310,21 @@ async function submitQpaManager(){
       goals:cfg.kras.map((k, i) => { const g = qGoal(i); return { id:g.recId, appraiser_rating:String(g.apprRating), desc:qpaDesc(i) }; }),
       attributes:cfg.comps.map((c, i) => { const a = qAttr(i); return { id:a.recId, appraiser_rating:String(a.apprRating) }; }),
       manager_remark:state.qpam.oq[0] || '', comments:plainFromRich(state.texts.comments || ''), qpa_manager_data:mq });
-    if(!res || res.review_saved !== true || res.manager_score === '' || res.manager_score === null || res.manager_score === undefined){
-      throw new Error((res && res.message) || 'Zoho did not confirm that Manager_Final_Score was saved in Review_Report. No submission was assumed.');
+    // The Creator API confirms every task/competency write and the Review status update
+    // before returning ratings_saved=true. Manager_Final_Score is calculated from those
+    // saved rating records; it is not a root field written to Review_Report.
+    if(res && res.ratings_saved === true && res.mgr_done === true &&
+       res.manager_score !== '' && res.manager_score !== null && res.manager_score !== undefined){
+      saved = true;
+    }else{
+      throw new Error((res && res.message) || 'Zoho did not confirm that all manager ratings were saved.');
     }
-    busyOverlay('Verifying manager score from Zoho…');
-    const check = await call('mgr_load', { target:tg, quarter:q, year:y });
-    const review = check && check.review ? check.review : {};
-    const verifiedScore = (review.manager_score !== '' && review.manager_score !== null && review.manager_score !== undefined)
-      ? review.manager_score : check.manager_score;
-    if(!(check && (check.mgr_done || check.final_done) && verifiedScore !== '' && verifiedScore !== null && verifiedScore !== undefined)){
-      throw new Error('Zoho accepted the request but the fresh Review_Report read did not return a saved Manager Score. Check the Manager score fields and Review_Report record before trying again.');
-    }
-    saved = true;
   }catch(err){
     errMsg = err.message;
-    if(err.network || /already submitted|already rated/i.test(err.message)){
-      busyOverlay('Checking whether the rating was already saved…');
-      try{
-        const check = await call('mgr_load', { target:tg, quarter:q, year:y });
-        const review = check && check.review ? check.review : {};
-        const score = (review.manager_score !== '' && review.manager_score !== null && review.manager_score !== undefined) ? review.manager_score : check.manager_score;
-        if(check && (check.mgr_done || check.final_done) && score !== '' && score !== null && score !== undefined) saved = true;
-      }catch(e){}
-    }
+    // A timeout or "already submitted" can happen after Zoho has completed the writes.
+    // Read the saved state automatically; never ask the manager to click Submit again.
+    busyOverlay('Checking whether Zoho already saved the manager rating…');
+    try{ saved = await verifyManagerSaved(tg, q, y); }catch(e){}
   }
   busyOverlay(null); lock(false);
   if(saved){
@@ -4050,27 +4060,20 @@ async function submitManager(){
       goals:state.kras.flatMap(k => k.goals).map(g => ({ id:g.recId, appraiser_rating:String(g.apprRating) })),
       attributes:state.attributes.map(a => ({ id:a.recId, appraiser_rating:String(a.apprRating) })),
       manager_remark:state.managerRemark || '', comments:state.texts.comments || '' });
-    if(saveResult && saveResult.review_saved === false){
-      throw new Error(saveResult.message || 'Zoho did not confirm saving the manager score to Review_Report.');
-    }
-    // A successful API response is not enough: confirm the saved Manager_Final_Score
-    // through a fresh read of the same employee and quarter before refreshing queues.
-    busyOverlay('Verifying saved manager rating…');
-    const check = await call('mgr_load', { target:tg, quarter:q, year:y });
-    const savedManagerScore = check && check.review ? check.review.manager_score : '';
-    const saveResponseScore = saveResult ? saveResult.manager_score : '';
-    if(check && (check.mgr_done || check.final_done) && savedManagerScore !== '' && savedManagerScore !== null && savedManagerScore !== undefined) saved = true;
-    else if(saveResult && saveResult.review_saved === true && saveResponseScore !== '' && saveResponseScore !== null && saveResponseScore !== undefined) {
-      // API V42 has already read the exact Review_Report row back and verified this score.
+    // Do not require a separate root-level Manager_Final_Score field. The Creator
+    // function confirms the task/role writes and Review status update before this flag.
+    if(saveResult && saveResult.ratings_saved === true && saveResult.mgr_done === true &&
+       saveResult.manager_score !== '' && saveResult.manager_score !== null && saveResult.manager_score !== undefined){
       saved = true;
+    }else{
+      throw new Error((saveResult && saveResult.message) || 'Zoho did not confirm that all manager ratings were saved.');
     }
-    else errMsg = (saveResult && saveResult.message) || 'Zoho returned success, but Manager_Final_Score is still blank in Review_Report. Check the Zoho API response and the three Manager score field link names.';
   }catch(err){
     errMsg = err.message;
-    if(err.network || /already submitted/i.test(err.message)){
-      busyOverlay('Checking whether your rating reached Zoho…');
-      try{ const chk = await call('mgr_load', { target:tg, quarter:q, year:y }); const ms = chk && chk.review ? chk.review.manager_score : ''; if(chk && (chk.mgr_done || chk.final_done) && ms !== '' && ms !== null && ms !== undefined) saved = true; }catch(e){}
-    }
+    // If the request timed out after the writes, verify automatically instead of
+    // requiring a second manual submission.
+    busyOverlay('Checking whether Zoho already saved the manager rating…');
+    try{ saved = await verifyManagerSaved(tg, q, y); }catch(e){}
   }
   busyOverlay(null); lock(false);
   if(saved){
@@ -4222,3 +4225,4 @@ window.addEventListener('beforeunload', e => { saveDraft(); if(state.busy){ e.pr
 </script>
 </body>
 </html>
+
