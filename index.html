@@ -416,7 +416,7 @@ const API = {
   URL: "https://mega-appraisal.kunaljoshi8793.workers.dev",
   TIMEOUT_MS: 90000
 };
-const PAGE_VERSION = '47', NEED_SERVER = 42;
+const PAGE_VERSION = '48', NEED_SERVER = 43;
 const KRA_SHARE = 80, ROLE_SHARE = 20;                       // total 100; no role attributes → targets 100
 const RATING_PCT = { 5:100, 4:80, 3:60, 2:40, 1:20 };        // linear: rating ÷ 5 × 100 (= rating/25 policy) — must match the Creator function
 const RATING_LABELS = { 5:'5 - Outstanding', 4:'4 - Very Good', 3:'3 - Good', 2:'2 - Fair', 1:'1 - Poor' };
@@ -3292,11 +3292,38 @@ async function submitQpaManager(){
       goals:cfg.kras.map((k, i) => { const g = qGoal(i); return { id:g.recId, appraiser_rating:String(g.apprRating), desc:qpaDesc(i) }; }),
       attributes:cfg.comps.map((c, i) => { const a = qAttr(i); return { id:a.recId, appraiser_rating:String(a.apprRating) }; }),
       manager_remark:state.qpam.oq[0] || '', comments:plainFromRich(state.texts.comments || ''), qpa_manager_data:mq });
+    if(!res || res.review_saved !== true || res.manager_score === '' || res.manager_score === null || res.manager_score === undefined){
+      throw new Error((res && res.message) || 'Zoho did not confirm that Manager_Final_Score was saved in Review_Report. No submission was assumed.');
+    }
+    busyOverlay('Verifying manager score from Zoho…');
+    const check = await call('mgr_load', { target:tg, quarter:q, year:y });
+    const review = check && check.review ? check.review : {};
+    const verifiedScore = (review.manager_score !== '' && review.manager_score !== null && review.manager_score !== undefined)
+      ? review.manager_score : check.manager_score;
+    if(!(check && (check.mgr_done || check.final_done) && verifiedScore !== '' && verifiedScore !== null && verifiedScore !== undefined)){
+      throw new Error('Zoho accepted the request but the fresh Review_Report read did not return a saved Manager Score. Check the Manager score fields and Review_Report record before trying again.');
+    }
     saved = true;
-  }catch(err){ errMsg = err.message; if(err.network || /already submitted/i.test(err.message)){ try{ const c = await call('mgr_load', { target:tg, quarter:q, year:y }); if(c.mgr_done) saved = true; }catch(e){} } }
+  }catch(err){
+    errMsg = err.message;
+    if(err.network || /already submitted|already rated/i.test(err.message)){
+      busyOverlay('Checking whether the rating was already saved…');
+      try{
+        const check = await call('mgr_load', { target:tg, quarter:q, year:y });
+        const review = check && check.review ? check.review : {};
+        const score = (review.manager_score !== '' && review.manager_score !== null && review.manager_score !== undefined) ? review.manager_score : check.manager_score;
+        if(check && (check.mgr_done || check.final_done) && score !== '' && score !== null && score !== undefined) saved = true;
+      }catch(e){}
+    }
+  }
   busyOverlay(null); lock(false);
-  if(saved){ await loadPeriod(); setStatus('✅ Appraiser rating submitted and locked. It now goes to the Super Admin.' + (res && res.qpa_warning ? ' ⚠ ' + res.qpa_warning : ''), !(res && res.qpa_warning)); if(state.mode === 'team'){ await loadQueue('team'); setStatus('✅ Appraiser rating submitted and locked. It now goes to the Super Admin.' + (res && res.qpa_warning ? ' ⚠ ' + res.qpa_warning : ''), !(res && res.qpa_warning)); } }
-  else setStatus('❌ ' + errMsg + ' Your ratings are kept on screen — please try Submit again.', false);
+  if(saved){
+    paCacheClear();
+    await loadPeriod();
+    if(state.mode === 'team') await loadQueue('team');
+    setStatus('✅ Appraiser rating verified in Zoho. Manager Score: ' + fmt(m.total) + ' / 100. Status: Submitted — waiting for Super Admin.', true);
+  }
+  else setStatus('❌ ' + (errMsg || 'Zoho could not verify the manager submission.') + ' Your ratings are still on screen. Do not submit repeatedly; check the displayed Zoho error first.', false);
 }
 
 /* ---- next quarter: targets come from "Agreed priorities for the next quarter" of the previous quarter ---- */
@@ -3562,7 +3589,7 @@ async function loadQueue(kind){
     // The queue response is authoritative for submission status and Manager Score.
     // Never restore a score from localStorage: old/partial task ratings can exist
     // before the manager completes and submits the full appraisal.
-    if(kind !== 'dashboard'){ await hydrateQueueManagerScores(state.queue, token, kind); }
+    await hydrateQueueManagerScores(state.queue, token, kind);
     if(token !== state.loadToken) return;
     state.phase = 'queue'; renderPage();
     const pend = state.queue.filter(q => isFirst(kind, q.stage)).length;
@@ -3578,8 +3605,9 @@ async function hydrateQueueManagerScores(queue, token, kind){
   // older Review records can have completed task ratings while that summary is blank.
   const teamMode = kind === 'team';
   const adminMode = kind === 'admin';
+  const dashboardMode = kind === 'dashboard';
   const pending = (queue || []).filter(q => q && q.email && q.quarter && q.year &&
-    (teamMode || adminMode ||
+    (teamMode || adminMode || dashboardMode ||
      ((q.stage === 'manager_done' || q.stage === 'hod_done' || q.stage === 'final') &&
       (q.manager_score === '' || q.manager_score === null || q.manager_score === undefined))));
   await Promise.all(pending.map(async q => {
