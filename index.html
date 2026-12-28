@@ -416,7 +416,7 @@ const API = {
   URL: "https://mega-appraisal.kunaljoshi8793.workers.dev",
   TIMEOUT_MS: 90000
 };
-const PAGE_VERSION = '40', NEED_SERVER = 39;
+const PAGE_VERSION = '43', NEED_SERVER = 40;
 const KRA_SHARE = 80, ROLE_SHARE = 20;                       // total 100; no role attributes → targets 100
 const RATING_PCT = { 5:100, 4:80, 3:60, 2:40, 1:20 };        // linear: rating ÷ 5 × 100 (= rating/25 policy) — must match the Creator function
 const RATING_LABELS = { 5:'5 - Outstanding', 4:'4 - Very Good', 3:'3 - Good', 2:'2 - Fair', 1:'1 - Poor' };
@@ -1005,19 +1005,23 @@ function showMenu(){
   saveDraft();
   state.mode = 'menu'; state.loadToken++; state.phase = 'menu'; resetData();
   state.target = null; state.subject = null; fillProfile(state.me);
-  /* V38: tabs by Designation (All Employees > Designation)
-     HOD = all tabs · Manager = up to Team Ratings · anyone else = Quarterly Appraisal, Self Rating, My Appraisals.
-     Super Admins (ADMIN_EMAILS in Zoho) always see every tab. */
-  const roleAdmin = !!(state.me && state.me.is_admin);
-  const desigKnown = !!(state.me && state.me.designation !== undefined);
-  const desig = String((state.me && state.me.designation) || '').trim().toLowerCase();
-  const desigHod = desig === 'hod' || desig === 'head of department', desigMgr = desig === 'manager';
-  let tabTeam, tabAdmin;
-  if(desigKnown){ tabTeam = roleAdmin || desigHod || desigMgr; tabAdmin = roleAdmin || desigHod; }
-  else { const roleHod = !!(state.me && state.me.is_hod), roleManager = !!(state.me && state.me.is_manager); tabTeam = roleManager || roleHod || roleAdmin; tabAdmin = roleHod || roleAdmin; }
-  const tabDashboard = desigKnown ? desigHod : !!(state.me && state.me.is_hod_designation);
-  show('teamCard', tabTeam); show('adminCard', tabAdmin); show('diagCard', tabAdmin);
-  show('dashboardCard', tabDashboard); applyMenuTemplate();
+  /* V42: tab access depends ONLY on the employee's Designation field.
+     This is independent of the employee's appraisal form/template
+     (Project Manager, Site Engineer, Procurement, Marketing, etc.).
+     HOD / Head of Department = all sections.
+     Manager = base three sections + Team Ratings.
+     Any other or empty designation = base three sections only.
+     Match the designation as a complete value, not as part of another title. */
+  const desig = String((state.me && (state.me.designation || state.me.Designation)) || '')
+    .trim().toLowerCase().replace(/\s+/g,' ');
+  const desigHod = desig === 'hod' || desig === 'head of department';
+  const desigMgr = desig === 'manager';
+
+  show('teamCard', desigHod || desigMgr);
+  show('adminCard', desigHod);
+  show('diagCard', desigHod);
+  show('dashboardCard', desigHod);
+  applyMenuTemplate();
   show('choiceView', true); show('menuBtn', false); show('footerBar', false);
   show('yearBox', false); show('quarterRow', false); show('periodChips', false);
   document.getElementById('stepBanner').innerHTML = '';
@@ -3555,11 +3559,9 @@ async function loadQueue(kind){
     state.queue = (r.queue || []).map(q => Object.assign(q, { year:String(q.year).replace(/\.0+$/,'') }))
       .sort((a,b) => ((isFirst(kind, a.stage) ? -1 : order[a.stage]) - (isFirst(kind, b.stage) ? -1 : order[b.stage])) || (Number(b.year) - Number(a.year)) || (Q_ORDER[b.quarter] - Q_ORDER[a.quarter]));
     state.team = r.team || [];
-    // Prefer the score included in the queue response. For legacy rows where the
-    // Review summary does not contain Manager_Final_Score, use a previously
-    // hydrated score cache, then hydrate missing values BEFORE rendering the table.
-    // This prevents the temporary "—" flash while the secondary load request runs.
-    restoreQueueManagerScoreCache(state.queue);
+    // The queue response is authoritative for submission status and Manager Score.
+    // Never restore a score from localStorage: old/partial task ratings can exist
+    // before the manager completes and submits the full appraisal.
     if(kind !== 'dashboard'){ await hydrateQueueManagerScores(state.queue, token); }
     if(token !== state.loadToken) return;
     state.phase = 'queue'; renderPage();
@@ -3570,33 +3572,26 @@ async function loadQueue(kind){
     state.phase = 'error'; renderPage(); setStatus('❌ ' + err.message, false);
   }
 }
-function queueManagerScoreCacheKey(q){
-  return 'pa_v38_mgr_score_' + String(q.email || '').trim().toLowerCase() + '_' + String(q.quarter || '') + '_' + String(q.year || '');
-}
-function restoreQueueManagerScoreCache(queue){
-  (queue || []).forEach(q => {
-    if(!q || q.manager_score !== '' && q.manager_score !== null && q.manager_score !== undefined) return;
-    try{
-      const cached = localStorage.getItem(queueManagerScoreCacheKey(q));
-      if(cached !== null && cached !== '') q.manager_score = cached;
-    }catch(e){}
-  });
-}
-function saveQueueManagerScoreCache(q, score){
-  try{ localStorage.setItem(queueManagerScoreCacheKey(q), String(score)); }catch(e){}
-}
 async function hydrateQueueManagerScores(queue, token){
-  // Only fetch rows whose first queue response and local cache both lack a score.
+  // Hydrate only records that the API already identifies as manager-submitted.
+  // A pending self-submitted appraisal must keep its Manager Score blank even if
+  // some Appraiser_Rating values were saved during an interrupted submission.
   const pending = (queue || []).filter(q => q && q.email && q.quarter && q.year &&
-    (q.is_qpa || ((q.manager_score === '' || q.manager_score === null || q.manager_score === undefined) &&
-    (q.stage === 'manager_done' || q.stage === 'hod_done' || q.stage === 'final'))));
+    (q.stage === 'manager_done' || q.stage === 'hod_done' || q.stage === 'final') &&
+    (q.manager_score === '' || q.manager_score === null || q.manager_score === undefined));
   await Promise.all(pending.map(async q => {
     try{
       const d = await call('mgr_load', { target:q.email, quarter:q.quarter, year:q.year });
       const rv = d.review || {};
-      let score = rv.manager_score;
       if(d.final_done) q.stage = 'final';
       else if(d.mgr_done) q.stage = 'manager_done';
+      else {
+        // Do not treat task-level ratings as a completed manager submission.
+        q.stage = 'self_done';
+        q.manager_score = '';
+        return;
+      }
+      let score = rv.manager_score;
       if(score === '' || score === null || score === undefined){
         let total = 0, found = false;
         (d.kras || []).forEach(k => (k.goals || []).forEach(g => {
@@ -3615,7 +3610,7 @@ async function hydrateQueueManagerScores(queue, token){
             total += Number(k.weightage || 0) * pct; found = true;
           });
           const attrs = (d.attributes || []).filter(a => /^[1-5]$/.test(String(a.appraiser_rating || '')));
-          if(attrs.length){ total += (attrs.reduce((s,a) => s + Number(a.appraiser_rating), 0) / attrs.length / 5) * 20; found = true; }
+          if(attrs.length){ total += (attrs.reduce((sum,a) => sum + Number(a.appraiser_rating), 0) / attrs.length / 5) * 20; found = true; }
         } else {
           (d.attributes || []).forEach(a => {
             const rating = String(a.appraiser_rating || '');
@@ -3625,10 +3620,7 @@ async function hydrateQueueManagerScores(queue, token){
         }
         if(found) score = String(Math.round(total * 100) / 100);
       }
-      if(score !== '' && score !== null && score !== undefined){
-        q.manager_score = String(score);
-        saveQueueManagerScoreCache(q, score);
-      }
+      q.manager_score = score === '' || score === null || score === undefined ? '' : String(score);
       if(rv.manager_kra !== undefined) q.manager_kra = rv.manager_kra;
       if(rv.manager_role !== undefined) q.manager_role = rv.manager_role;
     }catch(e){ /* queue remains usable; details can still load */ }
@@ -3711,7 +3703,7 @@ function queueHtml(){
     return `<tr><td><b>${esc(q.name)}</b><div style="font-size:11px;color:var(--muted)">${esc(q.department || '')}</div></td>
       <td class="mono">${esc(q.quarter)} ${esc(q.year)}</td>
       <td>${q.self_score !== '' ? esc(q.self_score) : '—'}</td>
-      <td>${q.manager_score !== '' ? esc(q.manager_score) : '—'}</td>
+      <td>${q.stage === 'self_done' || q.manager_score === '' || q.manager_score === null || q.manager_score === undefined ? '—' : esc(q.manager_score)}</td>
       ${kind !== 'team' ? `<td>${q.eligible ? money(q.eligible) : '—'}</td><td>${q.payout ? '<b>' + money(q.payout) + '</b>' : '—'}</td>` : ''}
       ${kind === 'admin' ? `<td>${q.final_rating ? esc(q.final_rating) + (q.final_payout ? ' · ' + money(q.final_payout) : '') : '—'}</td>` : ''}
       <td><span class="stage ${st[1]}">${st[0]}</span></td>
@@ -4181,3 +4173,6 @@ window.addEventListener('beforeunload', e => { saveDraft(); if(state.busy){ e.pr
 </script>
 </body>
 </html>
+
+
+
