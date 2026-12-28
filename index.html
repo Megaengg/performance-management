@@ -3571,7 +3571,7 @@ async function loadQueue(kind){
   }
 }
 function queueManagerScoreCacheKey(q){
-  return 'pa_v38_mgr_score_' + String(q.email || '').trim().toLowerCase() + '_' + String(q.quarter || '') + '_' + String(q.year || '');
+  return 'pa_v39_mgr_score_' + String(q.email || '').trim().toLowerCase() + '_' + String(q.quarter || '') + '_' + String(q.year || '');
 }
 function restoreQueueManagerScoreCache(queue){
   (queue || []).forEach(q => {
@@ -4181,3 +4181,7 @@ window.addEventListener('beforeunload', e => { saveDraft(); if(state.busy){ e.pr
 </script>
 </body>
 </html>
+
+
+
+⋮⋮⋮⋮
