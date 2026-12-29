@@ -2806,7 +2806,7 @@ function qdTblType(rows){ const h = (rows[0] || []).map(c => qdT(c).toLowerCase(
   if(h.some(x => x.includes('what is evaluated'))) return 'static';
   if(h0.startsWith('kra score calculation')) return 'kracalc';
   if(h.some(x => x.includes('quarterly target')) || (h0 === 'kra' && h.some(x => x.startsWith('actual')) && h.some(x => x.includes('rating')))) return 'kra';
-  if(h0 === 'project' || h0 === 'work area / system' || h0 === 'project / client name' || (h0 === 'measure' && h[1] === 'q1')) return 'tracker';
+  if(h0 === 'project' || h0 === 'project / equipment' || h0 === 'work area / system' || h0 === 'project / client name' || (h0 === 'measure' && h[1] === 'q1')) return 'tracker';
   if(h0 === 'factor') return 'factors';
   if(h0 === 'competency') return 'comp';
   if(h0 === 'component' || h0 === 'assessment component') return 'final';
@@ -2920,20 +2920,7 @@ function qdKra(rows, F){
         const sp = once ? span : '';
         let v = '';
         if(r === 'no') v = String(i + 1);
-        else if(r === 'name') {
-          /* Always render the selected template's complete KRA title and scope.
-             Imported Word tables may be split across pages/tables, so later rows
-             can be missing from labels[]. The template configuration is authoritative. */
-          const kraTitle = esc(k.n || (labels[i] ? qdT(labels[i]) : ''));
-          const kraScope = String(k.s || '').trim();
-          if (kraScope) {
-            v = `<b>${kraTitle}</b><div class=\"qd-kra-desc\" style=\"font-weight:400;margin-top:3px;white-space:normal\">${esc(kraScope)}</div>`;
-          } else if (labels[i] && qdT(labels[i])) {
-            v = qdCell(labels[i]);
-          } else {
-            v = `<b>${kraTitle}</b>`;
-          }
-        }
+        else if(r === 'name') v = labels[i] ? qdCell(labels[i]) : `<b>${esc(k.n)}</b>`;
         else if(r === 'measure') v = ms ? esc(ms[j]) : qdCell(docRow[ci]) || esc(k.h || '');
         else if(r === 'weight') v = `<b>${pdfFmt(dw, 2)}</b>`;
         else if(r === 'target'){
@@ -2981,7 +2968,7 @@ function qdKraCalc(rows, F){ const sa = qpaScores('appr');
 /* ---------- trackers ---------- */
 function qdTrackerSpec(rows){
   const h0 = qdT(rows[0][0]).toLowerCase();
-  const id = h0 === 'project' ? 'pt' : h0 === 'work area / system' ? 'sp' : h0 === 'project / client name' ? 'ob' : 'an';
+  const id = h0 === 'project' ? 'pt' : h0 === 'project / equipment' ? 'pe' : h0 === 'work area / system' ? 'sp' : h0 === 'project / client name' ? 'ob' : 'an';
   const data = rows.slice(1), fixed = data.length && data.every(r => qdT(r[0]));
   const spec = fixed ? { id, rowHead:qdT(rows[0][0]), fixed:data.map(r => qdT(r[0])), cols:rows[0].slice(1).map(qdT) } : { id, cols:rows[0].map(qdT), n:Math.max(1, data.length) };
   QD_TRK[id] = spec; return spec;
@@ -3103,7 +3090,7 @@ function qpaDocHtml(o){
     showScore:!!o.print || !own || state.finalDone };
   const hideInTargets = ['self','factors','final','learn','train','mgr','reco','ecom','appr','tracker'];
   const pageBreak = ['kra','factors','learn','mgr','guide'];
-  let out = '', open = false, sec = 'static', secTitle = '', skip = false, idxSelf = 0, idxMgr = 0, idxReco = 0, list = '', seenKra = false, seenKraTable = false;
+  let out = '', open = false, sec = 'static', secTitle = '', skip = false, idxSelf = 0, idxMgr = 0, idxReco = 0, list = '', seenKra = false;
   const flushList = () => { if(list){ out += list.startsWith('<li') ? `<ul class="qd-ul">${list}</ul>` : `<ol class="qd-ol">${list}</ol>`; list = ''; } };
   let nextDone = false;
   const closeSec = () => { flushList(); if(open && sec === 'mgr' && !nextDone){ nextDone = true; out += `<div class="qd-ql" style="margin-top:8px">Agreed priorities and actions for the next quarter</div>` + qdNext(null, F); } if(open){ out += '</div>'; open = false; } };
@@ -3143,13 +3130,7 @@ function qpaDocHtml(o){
     if(it.tbl){
       const rows = it.tbl, ty = qdTblType(rows);
       if(ty === 'details') out += qdDetails(rows, F);
-      else if(ty === 'kra') {
-        /* Each converted Word KRA table can contain only part of the source form.
-           qdKra renders the complete configured template from qpaCfg().kras, so
-           render it once only; subsequent split/continued KRA tables are merged
-           into that same logical table and must not print the KRAs a second time. */
-        if(!seenKraTable){ out += qdKra(rows, F); seenKraTable = true; }
-      }
+      else if(ty === 'kra') out += qdKra(rows, F);
       else if(ty === 'kracalc') out += F.T ? '' : qdKraCalc(rows, F);
       else if(ty === 'tracker') out += F.T ? '' : qdTracker(rows, F);
       else if(ty === 'factors') out += qdFactors(rows, F);
