@@ -3102,11 +3102,6 @@ function qpaDocHtml(o){
   /* title block */
   out += `<div class="${F.print ? 'qd-title' : 'section qd-title'}">${F.print ? `<img class="pa-logo" src="${PDF_LOGO}" alt="MEGA">` : ''}${doc.title.map((t, i) => `<div class="${i === doc.title.length - 1 ? 'qd-pos' : 'qd-tl'}">${esc(t)}</div>`).join('')}</div>`;
   doc.items.forEach((it, n) => {
-    /* Some converted Word templates repeat the three document-title lines as
-       the first three body paragraphs. The title block above already renders
-       them, so skip only exact leading duplicates (no content or calculations
-       are changed). */
-    if(n < doc.title.length && it.p && String(it.p).trim() === String(doc.title[n]).trim()) return;
     if(it.h && (it.lv || 1) === 1){ closeSec(); const ty = qdSecType(it.h); sec = ty; secTitle = it.h; skip = F.T && hideInTargets.includes(ty); if(!skip) openSec(it.h, ty); if(ty === 'kra') seenKra = true; return; }
     if(!open && !skip){ openSec('', 'static'); }
     if(skip) return;
@@ -4113,17 +4108,9 @@ async function submitFinal(){
     saved = true;
   }catch(err){
     errMsg = err.message;
-    /* A Creator/Worker response can fail after Review_Report has already been
-       updated (for example, while sending a notification). Always verify the
-       saved state with a read-only admin_load before asking the user to retry.
-       This never repeats admin_save and does not change appraisal calculations. */
-    busyOverlay('Checking whether the final decision was saved…');
-    for(let attempt = 0; attempt < 5 && !saved; attempt++){
-      try{
-        const chk = await call('admin_load', { target:tg, quarter:q, year:y });
-        if(chk && chk.final_done === true) saved = true;
-      }catch(e){}
-      if(!saved && attempt < 4) await new Promise(resolve => setTimeout(resolve, 700 * (attempt + 1)));
+    if(err.network || /already final/i.test(err.message)){
+      busyOverlay('Checking that the decision reached the system…');
+      try{ const chk = await call('admin_load', { target:tg, quarter:q, year:y }); if(chk.final_done) saved = true; }catch(e){}
     }
   }
   busyOverlay(null); lock(false);
