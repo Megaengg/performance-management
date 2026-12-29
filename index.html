@@ -2920,7 +2920,20 @@ function qdKra(rows, F){
         const sp = once ? span : '';
         let v = '';
         if(r === 'no') v = String(i + 1);
-        else if(r === 'name') v = labels[i] ? qdCell(labels[i]) : `<b>${esc(k.n)}</b>`;
+        else if(r === 'name') {
+          /* Always render the selected template's complete KRA title and scope.
+             Imported Word tables may be split across pages/tables, so later rows
+             can be missing from labels[]. The template configuration is authoritative. */
+          const kraTitle = esc(k.n || (labels[i] ? qdT(labels[i]) : ''));
+          const kraScope = String(k.s || '').trim();
+          if (kraScope) {
+            v = `<b>${kraTitle}</b><div class=\"qd-kra-desc\" style=\"font-weight:400;margin-top:3px;white-space:normal\">${esc(kraScope)}</div>`;
+          } else if (labels[i] && qdT(labels[i])) {
+            v = qdCell(labels[i]);
+          } else {
+            v = `<b>${kraTitle}</b>`;
+          }
+        }
         else if(r === 'measure') v = ms ? esc(ms[j]) : qdCell(docRow[ci]) || esc(k.h || '');
         else if(r === 'weight') v = `<b>${pdfFmt(dw, 2)}</b>`;
         else if(r === 'target'){
