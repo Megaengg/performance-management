@@ -1218,7 +1218,7 @@ async function loadPeriod(){
     // A rating label alone is not proof of Super Admin approval. Final is reached
     // only when the approval audit field or approved status has been persisted.
     state.finalDone = !!r.final_done || !!finalApprovedByText || finalStatusText === 'approved';
-    state.texts = { facilitating:rv.facilitating || '', constraining:rv.constraining || '', outstanding:rv.outstanding || '', comments:rv.comments || '', learnings:rv.learnings || '' };
+    state.texts = { facilitating:rv.facilitating || rv.Facilitating_Factors1 || '', constraining:rv.constraining || rv.Constraining_Factors || '', outstanding:rv.outstanding || rv.Outstanding_Achievement || '', comments:rv.comments || rv.appraiser_comments || rv.Appraiser_Comments || r.appraiser_comments || r.Appraiser_Comments || '', learnings:rv.learnings || rv.My_Learnings || '' };
     state.overallRating = rv.overall || '';
     state.reviewStatus = rv.status || '';
     state.managerRemark = rv.manager_remark || '';
@@ -1254,7 +1254,7 @@ async function loadPeriod(){
         qpaPrefillPrev(token);
       }
       else {
-        readQpaFromServer(rv);
+        readQpaFromServer(rv, r);
         // QPA manager score must use the QPA 80/20 formula, not the generic
         // task/attribute weights used by legacy appraisal templates.
         if(state.mgrDone){
@@ -2694,8 +2694,12 @@ function initQpa(){
   state.qpa = qpaBlank(); state.qpam = qpaMBlank();
 }
 function qpaJson(txt){ try{ const s = String(txt || '').trim(); return s ? JSON.parse(s) : null; }catch(e){ return null; } }
-function readQpaFromServer(rv){
+function readQpaFromServer(rv, response){
   const cfg = qpaCfg(); state.qpa = qpaBlank(); state.qpam = qpaMBlank(); if(!cfg) return;
+  /* Manager fields can be returned either inside Review or at the response root
+     by different Creator/Worker response versions. Keep both shapes readable. */
+  response = response || {};
+  rv = rv || response.review || {};
   const names = cfg.kras.map(k => k.n.toLowerCase());
   state.kras.forEach((k, i) => {
     const g = (k.goals || [])[0] || {}, raw = String(g.raw || '');
@@ -2716,8 +2720,17 @@ function readQpaFromServer(rv){
   if(e) ['sq','tr','f','ln','ec','np'].forEach(k => { if(has(e[k])) state.qpa[k] = e[k]; });
   state.qpa.np = state.qpa.np || [];
   if(!state.qpa.f.fac && rv){ state.qpa.f = { fac:rv.facilitating || '', con:rv.constraining || '', out:rv.outstanding || '' }; }
-  const m = qpaJson(rv && rv.qpa_manager_data); if(m) Object.assign(state.qpam, { cr:m.cr || [], fa:m.fa || {}, oq:m.oq || [], np:m.np || [], rec:m.rec || {} });
+  const managerDataRaw = (rv && (rv.qpa_manager_data || rv.QPA_Manager_Data || rv.manager_data)) ||
+    response.qpa_manager_data || response.QPA_Manager_Data || response.manager_data || '';
+  const m = managerDataRaw && typeof managerDataRaw === 'object' ? managerDataRaw : qpaJson(managerDataRaw);
+  if(m) Object.assign(state.qpam, { cr:m.cr || [], fa:m.fa || {}, oq:m.oq || [], np:m.np || [], rec:m.rec || {} });
   if(m && Array.isArray(m.r)) m.r.forEach((x, i) => { if(x && !state.qpam.r[i]) state.qpam.r[i] = x; });
+  /* Older Creator responses expose the first overall assessment only as
+     Manager_Remark. Use it as a fallback for the mandatory first question. */
+  if(!String((state.qpam.oq || [])[0] || '').trim()){
+    const legacyManagerRemark = rv.manager_remark || rv.Manager_Remark || response.manager_remark || response.Manager_Remark || '';
+    if(String(legacyManagerRemark).trim()) state.qpam.oq[0] = String(legacyManagerRemark);
+  }
   const fm = /^\[([^\]]+)\]\s*/.exec(state.final.remark || '');
   if(fm && QPA_DECISIONS.includes(fm[1])){ state.final.decision = fm[1]; state.final.remark = state.final.remark.slice(fm[0].length); }
   if(state.mode === 'admin' && !state.finalDone && !state.final.rating && state.mgrDone){ const sc = qpaScores('appr'); if(sc.complete) state.final.rating = qpaBand(sc.total); }
