@@ -2814,7 +2814,7 @@ function qdTblType(rows){ const h = (rows[0] || []).map(c => qdT(c).toLowerCase(
   if(h0.startsWith('source / activity')) return 'learn';
   if(h0 === 'training need') return 'train';
   if(h0 === 'kra' && (h[1] || '').startsWith('key target')) return 'next';
-  if(h0 === 'recommendation') return 'reco';
+  if(h0 === 'recommendation' || (h0 === 'item' && h.some(x => /recommendation\s*\/\s*comments|recommendation.*comments/.test(x)))) return 'reco';
   if(h0 === 'approval level' || h0.startsWith('employee name / signature')) return 'approval';
   return 'static'; }
 const qdIsSelfQ = t => /^\d+\.\s/.test(t) || /:\s*$/.test(t);
@@ -2998,7 +2998,11 @@ function qdTracker(rows, F){
 /* ---------- 5. performance factors ---------- */
 function qdFactors(rows, F){
   const ids = ['fac','con','out'];
-  return qdWrap(F, qdTblOpen(F) + qdHead(rows[0].map(qdCell)) + '<tbody>' + rows.slice(1).map((r, i) => {
+  /* The source document has two descriptive columns, while the live form has
+     separate employee and appraiser entry columns. Give all four columns clear
+     headings so the header matches the body in every template. */
+  const headers = ['Factor', 'What the factor means', 'Employee Comments', 'Appraiser Comments'];
+  return qdWrap(F, qdTblOpen(F) + qdHead(headers) + '<tbody>' + rows.slice(1).map((r, i) => {
     if(i < 3) return `<tr class="pa-avoid"><td class="qd-lab">${qdCell(r[0])}</td><td class="qd-g">${qdCell(r[1])}</td><td>${qdTa(F, F.E, (state.qpa.f || {})[ids[i]] || '', `setQpaF('${ids[i]}',this.value)`, 3)}</td><td>${qdTa(F, F.M, (state.qpam.fa || {})[ids[i]] || '', `setQpaFA('${ids[i]}',this.value)`, 3)}</td></tr>`;
     return `<tr class="pa-avoid"><td class="qd-lab">${qdCell(r[0])}</td><td class="qd-g">${qdCell(r[1])}</td><td colspan="2">${qdTa(F, F.M, plainFromRich(state.texts.comments || ''), `setText('comments',this.value)`, 3)}</td></tr>`;
   }).join('') + '</tbody></table>');
@@ -3129,6 +3133,9 @@ function qpaDocHtml(o){
     flushList();
     if(it.p){
       const t = it.p, nextTbl = doc.items[n+1] && doc.items[n+1].tbl;
+      /* Word-template underline placeholders are redundant below the live
+         textareas in the Managing Director assessment. */
+      if(sec === 'mgr' && /^_{3,}$/.test(String(t).trim())) return;
       if(sec === 'self' && qdIsSelfQ(t)){ const i = idxSelf++; out += `<div class="qd-q"><div class="qd-ql">${esc(t)}</div>${qdTa(F, F.E, (state.qpa.sq || [])[i] || '', `setQpaSQ(${i},this.value)`, 3)}</div>`; return; }
       if(sec === 'mgr' && /:\s*$/.test(t) && !nextTbl){ const i = idxMgr++; out += `<div class="qd-q"><div class="qd-ql">${esc(t)}${i === 0 && F.M ? ' <span class="req">*</span>' : ''}</div>${qdTa(F, F.M, (state.qpam.oq || [])[i] || '', `setQpaOQ(${i},this.value)`, 2)}</div>`; return; }
       if(sec === 'reco' && /:\s*$/.test(t)){ const i = idxReco++; out += `<div class="qd-q"><div class="qd-ql">${esc(t)}</div>${qdTa(F, F.M, (state.qpam.rec || {})['q' + i] || '', `setQpaRec('q${i}',this.value)`, 2)}</div>`; return; }
