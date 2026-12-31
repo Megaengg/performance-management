@@ -265,9 +265,14 @@
   .qd-q{margin-bottom:10px} .qd-ql{font-size:12.5px;font-weight:600;margin-bottom:4px}
   .qd-t{margin:4px 0 12px} .qd-t th{white-space:normal;vertical-align:bottom} .qd-lab{font-weight:600;background:#F7F9FB}
   .qd-g{font-size:11.5px;color:var(--muted)} .qd-c{text-align:center} .qd-tot td{background:#F1EBFD;font-weight:700} .qd-hl td{background:#FFF4D6;font-weight:700}
-  .qd-val{font-size:12.5px} .qd-pre{white-space:pre-wrap} .qd-small{font-size:10px;color:var(--muted);font-weight:400}
+  .qd-val{font-size:12.5px;min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:break-word} .qd-pre{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word} .qd-small{font-size:10px;color:var(--muted);font-weight:400}
+  .qd-doc .qd-q,.qd-doc .qd-t,.qd-doc .qd-t td,.qd-doc .qd-t th{min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:break-word}
+  .qd-doc .qd-t{width:100%;table-layout:fixed}
+  .qd-doc textarea{max-width:100%;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
   .qd-radio{display:inline-flex !important;gap:5px;align-items:center;margin:0 14px 0 0;text-transform:none;letter-spacing:0;font-size:12.5px;color:var(--text)} .qd-radio input{width:auto}
-  .qd-opt{margin-right:14px;white-space:nowrap} .qd-line{display:inline-block;min-width:120px;border-bottom:1px solid #999;height:12px}
+  .qd-opt{margin-right:14px;white-space:nowrap} .qd-line{display:none !important}
+  /* Hide decorative blank writing lines from converted templates; real fields remain visible. */
+  .pa-blank,.pa-blank-s{display:none !important;height:0 !important;margin:0 !important;padding:0 !important}
   .qd-live{position:sticky;top:0;z-index:5;background:#F1EBFD;border:1px solid #D9C8FA;border-radius:8px;padding:9px 14px;margin-bottom:14px;font-size:13px}
   .qd-t td input,.qd-t td textarea,.qd-t td select{font-size:12px;padding:5px 6px} .qd-t td textarea{min-height:46px;min-width:210px} .qd-td{margin-top:6px} .qd-td span{display:block;font-size:10.5px;color:var(--muted)} .qd-td input{max-width:170px}
   @media(max-width:760px){ .paf-grid,.paf-rate{grid-template-columns:1fr;} }
@@ -416,7 +421,7 @@ const API = {
   URL: "https://mega-appraisal.kunaljoshi8793.workers.dev",
   TIMEOUT_MS: 90000
 };
-const PAGE_VERSION = '50', NEED_SERVER = 46;
+const PAGE_VERSION = '51', NEED_SERVER = 47;
 const KRA_SHARE = 80, ROLE_SHARE = 20;                       // total 100; no role attributes → targets 100
 const RATING_PCT = { 5:100, 4:80, 3:60, 2:40, 1:20 };        // linear: rating ÷ 5 × 100 (= rating/25 policy) — must match the Creator function
 const RATING_LABELS = { 5:'5 - Outstanding', 4:'4 - Very Good', 3:'3 - Good', 2:'2 - Fair', 1:'1 - Poor' };
@@ -1208,7 +1213,7 @@ async function loadPeriod(){
       const weights=splitEven(ROLE_SHARE,state.attributes.length);
       state.attributes.forEach((a,i)=>a.weightage=weights[i]);
     }
-    state.training = (r.training || []).map(t => ({ id:nid('t'), saved:true, need:t.need, benefit:t.benefit, fulfilled:t.fulfilled }));
+    state.training = (r.training || r.Training || []).map(t => ({ id:nid('t'), saved:true, need:String(t.need ?? t.Training_Need ?? ''), benefit:String(t.benefit ?? t.Expected_Benefit ?? ''), fulfilled:String(t.fulfilled ?? t.How_Fulfilled ?? '') })).filter(t => t.need || t.benefit || t.fulfilled);
     const rv = r.review || {};
     // Final approval is confirmed by any persisted final-approval marker.
     // Approved_By is an audit field written by the Super Admin save action.
