@@ -263,6 +263,8 @@
   .qpa-scope{font-size:11px;color:var(--muted);margin-top:3px;line-height:1.4}
   .qpa-m{display:flex;flex-direction:column;gap:2px;margin-bottom:6px} .qpa-m span{font-size:10.5px;color:var(--muted)}
   .qpa-txt{white-space:pre-wrap;font-size:12.5px} .qpa-kra td textarea{min-height:48px;font-size:12px}
+  .qd-kra-title{display:block;font-family:Arial,sans-serif;font-size:12px;font-weight:700;line-height:1.4;color:var(--text)}
+  .qd-kra-desc{display:block;font-family:Arial,sans-serif;font-size:12px;font-weight:400;line-height:1.4;margin-top:3px;white-space:normal;color:var(--text)}
   .qd-doc .qd-title{text-align:center} .qd-tl{font-weight:700;font-size:12px;color:var(--muted);letter-spacing:.06em} .qd-pos{font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;color:var(--navy);margin-top:4px}
   .qd-doc .section-head h2{font-size:16px} .qd-p{font-size:13px;line-height:1.55;margin:0 0 8px}
   .qd-ul,.qd-ol{margin:0 0 10px 20px;padding:0;font-size:13px;line-height:1.55} .qd-h3{font-weight:700;font-size:13.5px;margin:12px 0 4px}
@@ -2943,12 +2945,11 @@ function qdKra(rows, F){
              can be missing from labels[]. The template configuration is authoritative. */
           const kraTitle = esc(k.n || (labels[i] ? qdT(labels[i]) : ''));
           const kraScope = String(k.s || '').trim();
+          /* Use one consistent title/description format for every KRA.
+             Do not fall back to imported cell formatting when the scope is blank. */
+          v = `<span class="qd-kra-title">${kraTitle}</span>`;
           if (kraScope) {
-            v = `<b>${kraTitle}</b><div class=\"qd-kra-desc\" style=\"font-weight:400;margin-top:3px;white-space:normal\">${esc(kraScope)}</div>`;
-          } else if (labels[i] && qdT(labels[i])) {
-            v = qdCell(labels[i]);
-          } else {
-            v = `<b>${kraTitle}</b>`;
+            v += `<div class="qd-kra-desc">${esc(kraScope)}</div>`;
           }
         }
         else if(r === 'measure') v = ms ? esc(ms[j]) : qdCell(docRow[ci]) || esc(k.h || '');
@@ -3150,6 +3151,8 @@ function qpaDocHtml(o){
     flushList();
     if(it.p){
       const t = it.p, nextTbl = doc.items[n+1] && doc.items[n+1].tbl;
+      /* Standalone underscore-only Word placeholders duplicate the live input fields. */
+      if(/^_{2,}$/.test(String(t).trim())) return;
       /* Word-template underline placeholders are redundant below the live
          textareas in the Managing Director assessment. */
       if(sec === 'mgr' && /^_{3,}$/.test(String(t).trim())) return;
