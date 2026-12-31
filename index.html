@@ -272,6 +272,18 @@
   .qd-t{margin:4px 0 12px} .qd-t th{white-space:normal;vertical-align:bottom} .qd-lab{font-weight:600;background:#F7F9FB}
   .qd-g{font-size:11.5px;color:var(--muted)} .qd-c{text-align:center} .qd-tot td{background:#F1EBFD;font-weight:700} .qd-hl td{background:#FFF4D6;font-weight:700}
   .qd-val{font-size:12.5px} .qd-pre{white-space:pre-wrap} .qd-small{font-size:10px;color:var(--muted);font-weight:400}
+  /* Keep long employee/appraiser comments inside the appraisal form.
+     overflow-wrap:anywhere also handles pasted text with no spaces. */
+  .qd-doc .qd-val,
+  .qd-doc .qd-pre,
+  .qd-doc .qd-p,
+  .qd-doc .qd-q {
+    max-width:100%;
+    min-width:0;
+    box-sizing:border-box;
+    overflow-wrap:anywhere;
+    word-break:break-word;
+  }
   .qd-radio{display:inline-flex !important;gap:5px;align-items:center;margin:0 14px 0 0;text-transform:none;letter-spacing:0;font-size:12.5px;color:var(--text)} .qd-radio input{width:auto}
   .qd-opt{margin-right:14px;white-space:nowrap} .qd-line{display:inline-block;min-width:120px;border-bottom:1px solid #999;height:12px}
   .qd-live{position:sticky;top:0;z-index:5;background:#F1EBFD;border:1px solid #D9C8FA;border-radius:8px;padding:9px 14px;margin-bottom:14px;font-size:13px}
