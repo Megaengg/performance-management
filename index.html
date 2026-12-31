@@ -259,6 +259,9 @@
   .qpa-scope{font-size:11px;color:var(--muted);margin-top:3px;line-height:1.4}
   .qpa-m{display:flex;flex-direction:column;gap:2px;margin-bottom:6px} .qpa-m span{font-size:10.5px;color:var(--muted)}
   .qpa-txt{white-space:pre-wrap;font-size:12.5px} .qpa-kra td textarea{min-height:48px;font-size:12px}
+  /* Consistent KRA title and description formatting */
+  .qd-kra-title{display:block;font-weight:700 !important;font-size:12px;line-height:1.4}
+  .qd-kra-desc{display:block;font-weight:400 !important;font-size:12px;line-height:1.45;margin-top:3px;white-space:normal}
   .qd-doc .qd-title{text-align:center} .qd-tl{font-weight:700;font-size:12px;color:var(--muted);letter-spacing:.06em} .qd-pos{font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;color:var(--navy);margin-top:4px}
   .qd-doc .section-head h2{font-size:16px} .qd-p{font-size:13px;line-height:1.55;margin:0 0 8px}
   .qd-ul,.qd-ol{margin:0 0 10px 20px;padding:0;font-size:13px;line-height:1.55} .qd-h3{font-weight:700;font-size:13.5px;margin:12px 0 4px}
@@ -2921,17 +2924,13 @@ function qdKra(rows, F){
         let v = '';
         if(r === 'no') v = String(i + 1);
         else if(r === 'name') {
-          /* Always render the selected template's complete KRA title and scope.
-             Imported Word tables may be split across pages/tables, so later rows
-             can be missing from labels[]. The template configuration is authoritative. */
+          /* Use one consistent presentation for every KRA title.
+             Keep the template configuration authoritative and descriptions normal-weight. */
           const kraTitle = esc(k.n || (labels[i] ? qdT(labels[i]) : ''));
           const kraScope = String(k.s || '').trim();
+          v = `<span class="qd-kra-title">${kraTitle}</span>`;
           if (kraScope) {
-            v = `<b>${kraTitle}</b><div class=\"qd-kra-desc\" style=\"font-weight:400;margin-top:3px;white-space:normal\">${esc(kraScope)}</div>`;
-          } else if (labels[i] && qdT(labels[i])) {
-            v = qdCell(labels[i]);
-          } else {
-            v = `<b>${kraTitle}</b>`;
+            v += `<div class="qd-kra-desc">${esc(kraScope)}</div>`;
           }
         }
         else if(r === 'measure') v = ms ? esc(ms[j]) : qdCell(docRow[ci]) || esc(k.h || '');
