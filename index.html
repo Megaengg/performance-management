@@ -425,7 +425,7 @@ const API = {
   URL: "https://mega-appraisal.kunaljoshi8793.workers.dev",
   TIMEOUT_MS: 90000
 };
-const PAGE_VERSION = '53', NEED_SERVER = 48;
+const PAGE_VERSION = '54', NEED_SERVER = 48;
 const KRA_SHARE = 80, ROLE_SHARE = 20;                       // total 100; no role attributes → targets 100
 const RATING_PCT = { 5:100, 4:80, 3:60, 2:40, 1:20 };        // linear: rating ÷ 5 × 100 (= rating/25 policy) — must match the Creator function
 const RATING_LABELS = { 5:'5 - Outstanding', 4:'4 - Very Good', 3:'3 - Good', 2:'2 - Fair', 1:'1 - Poor' };
@@ -3122,7 +3122,7 @@ function qpaDocHtml(o){
   const st = o.stage, own = st === 'targets' || st === 'self' || st === 'view';
   const F = { print:!!o.print, T:st === 'targets', E:st === 'self', M:st === 'mgr' && !!o.canMgr,
     showScore:!!o.print || !own || state.finalDone };
-  const hideInTargets = ['self','factors','final','learn','train','mgr','reco','ecom','appr','tracker'];
+  const hideInTargets = ['self','factors','comp','final','learn','train','mgr','reco','ecom','appr','tracker'];
   const pageBreak = ['kra','factors','learn','mgr','guide'];
   let out = '', open = false, sec = 'static', secTitle = '', skip = false, idxSelf = 0, idxMgr = 0, idxReco = 0, list = '', seenKra = false, seenKraTable = false, ecomRendered = false;
   const flushList = () => { if(list){ out += list.startsWith('<li') ? `<ul class="qd-ul">${list}</ul>` : `<ol class="qd-ol">${list}</ol>`; list = ''; } };
