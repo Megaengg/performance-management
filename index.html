@@ -257,6 +257,10 @@
   .paf-kpi .section-head h2{font-size:16px;}
   /* ===== QPA TEMPLATES ===== */
   .qpa-scope{font-size:11px;color:var(--muted);margin-top:3px;line-height:1.4}
+  /* Normalize every KRA title/scope in screen and PDF output, regardless of
+     formatting inherited from the source Word template or imported table. */
+  .qd-doc .qd-kra-title,.pa-pdf .qd-kra-title{display:block!important;font-family:Arial,sans-serif!important;font-size:12px!important;font-weight:700!important;line-height:1.4!important;font-style:normal!important;text-decoration:none!important;color:inherit}
+  .qd-doc .qd-kra-desc,.pa-pdf .qd-kra-desc{display:block!important;font-family:Arial,sans-serif!important;font-size:12px!important;font-weight:400!important;line-height:1.4!important;font-style:normal!important;text-decoration:none!important;color:inherit;margin-top:3px;white-space:normal}
   .qpa-m{display:flex;flex-direction:column;gap:2px;margin-bottom:6px} .qpa-m span{font-size:10.5px;color:var(--muted)}
   .qpa-txt{white-space:pre-wrap;font-size:12.5px} .qpa-kra td textarea{min-height:48px;font-size:12px}
   .qd-doc .qd-title{text-align:center} .qd-tl{font-weight:700;font-size:12px;color:var(--muted);letter-spacing:.06em} .qd-pos{font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;color:var(--navy);margin-top:4px}
@@ -421,7 +425,7 @@ const API = {
   URL: "https://mega-appraisal.kunaljoshi8793.workers.dev",
   TIMEOUT_MS: 90000
 };
-const PAGE_VERSION = '52', NEED_SERVER = 48;
+const PAGE_VERSION = '53', NEED_SERVER = 48;
 const KRA_SHARE = 80, ROLE_SHARE = 20;                       // total 100; no role attributes → targets 100
 const RATING_PCT = { 5:100, 4:80, 3:60, 2:40, 1:20 };        // linear: rating ÷ 5 × 100 (= rating/25 policy) — must match the Creator function
 const RATING_LABELS = { 5:'5 - Outstanding', 4:'4 - Very Good', 3:'3 - Good', 2:'2 - Fair', 1:'1 - Poor' };
@@ -2939,18 +2943,13 @@ function qdKra(rows, F){
         let v = '';
         if(r === 'no') v = String(i + 1);
         else if(r === 'name') {
-          /* Always render the selected template's complete KRA title and scope.
-             Imported Word tables may be split across pages/tables, so later rows
-             can be missing from labels[]. The template configuration is authoritative. */
-          const kraTitle = esc(k.n || (labels[i] ? qdT(labels[i]) : ''));
-          const kraScope = String(k.s || '').trim();
-          if (kraScope) {
-            v = `<b>${kraTitle}</b><div class=\"qd-kra-desc\" style=\"font-weight:400;margin-top:3px;white-space:normal\">${esc(kraScope)}</div>`;
-          } else if (labels[i] && qdT(labels[i])) {
-            v = qdCell(labels[i]);
-          } else {
-            v = `<b>${kraTitle}</b>`;
-          }
+          /* Use the configured KRA title for every row and apply one explicit
+             typography class. Never reuse imported Word cell markup here:
+             its mixed bold/normal runs caused inconsistent KRA formatting. */
+          const kraTitleText = String((k && k.n) || (labels[i] ? qdT(labels[i]) : '')).trim();
+          const kraScopeText = String((k && k.s) || '').trim();
+          v = `<span class=\"qd-kra-title\">${esc(kraTitleText)}</span>`;
+          if (kraScopeText) v += `<span class=\"qd-kra-desc\">${esc(kraScopeText)}</span>`;
         }
         else if(r === 'measure') v = ms ? esc(ms[j]) : qdCell(docRow[ci]) || esc(k.h || '');
         else if(r === 'weight') v = `<b>${pdfFmt(dw, 2)}</b>`;
