@@ -421,7 +421,7 @@ const API = {
   URL: "https://mega-appraisal.kunaljoshi8793.workers.dev",
   TIMEOUT_MS: 90000
 };
-const PAGE_VERSION = '51', NEED_SERVER = 47;
+const PAGE_VERSION = '52', NEED_SERVER = 48;
 const KRA_SHARE = 80, ROLE_SHARE = 20;                       // total 100; no role attributes → targets 100
 const RATING_PCT = { 5:100, 4:80, 3:60, 2:40, 1:20 };        // linear: rating ÷ 5 × 100 (= rating/25 policy) — must match the Creator function
 const RATING_LABELS = { 5:'5 - Outstanding', 4:'4 - Very Good', 3:'3 - Good', 2:'2 - Fair', 1:'1 - Poor' };
@@ -2831,7 +2831,7 @@ function qdTblType(rows){ const h = (rows[0] || []).map(c => qdT(c).toLowerCase(
   if(h0 === 'final score') return 'bands';
   if(h0.startsWith('source / activity')) return 'learn';
   if(h0 === 'training need') return 'train';
-  if(h0 === 'kra' && (h[1] || '').startsWith('key target')) return 'next';
+  if(h0 === 'kra' && ((h[1] || '').startsWith('key target') || (h[1] || '').includes('target for next quarter'))) return 'next';
   if(h0 === 'recommendation' || (h0 === 'item' && h.some(x => /recommendation\s*\/\s*comments|recommendation.*comments/.test(x)))) return 'reco';
   if(h0 === 'approval level' || h0.startsWith('employee name / signature')) return 'approval';
   return 'static'; }
@@ -3297,7 +3297,7 @@ function validateQpaSelf(){
   if(JSON.stringify(qpaEmpData()).length > 60000) return 'The answers are too long — please shorten them.';
   return '';
 }
-function qpaEmpData(){ const Q = state.qpa; return { v:1, sq:Q.sq, tr:Q.tr, f:Q.f, ln:(Q.ln || []).filter(r => r[0] || r[1]), ec:Q.ec, np:Q.np || [] }; }
+function qpaEmpData(){ const Q = state.qpa; return { v:1, sq:Q.sq, tr:Q.tr, f:Q.f, ln:(Q.ln || []).filter(r => r[0] || r[1]), ec:Q.ec, np:Q.np || [], training:(state.training || []).filter(t => t && (String(t.need || '').trim() || String(t.benefit || '').trim() || String(t.fulfilled || '').trim())).map(t => ({ need:String(t.need || '').trim(), benefit:String(t.benefit || '').trim(), fulfilled:String(t.fulfilled || '').trim() })) }; }
 async function submitQpaSelf(){
   if(state.busy) return;
   const p = validateQpaSelf(); if(p){ setStatus('❌ ' + p, false); return; }
