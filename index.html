@@ -88,9 +88,13 @@
   .attr-row{display:grid; grid-template-columns:2fr 1fr 1fr auto; gap:10px; align-items:end; margin-bottom:10px;}
   .empty{color:var(--muted); font-size:13px;}
 
-  .train-table{width:100%; border-collapse:collapse;}
+  .train-table{width:100%; border-collapse:collapse; table-layout:fixed;}
   .train-table th{text-align:left; font-size:10px; text-transform:uppercase; color:var(--muted); padding:8px 6px; border-bottom:1px solid var(--line);}
   .train-table td{padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top;}
+  .train-table input{width:100%;max-width:100%;min-width:0;box-sizing:border-box;}
+  .train-edit-cell{display:flex;align-items:flex-start;gap:6px;width:100%;}
+  .train-edit-cell input{flex:1 1 auto;min-width:0;}
+  .train-edit-cell button{flex:0 0 auto;}
 
   .overall-options{display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; margin-top:8px;}
   .overall-opt{border:1px solid var(--line); padding:10px 12px; cursor:pointer; font-size:13px; text-align:center;}
@@ -257,10 +261,6 @@
   .paf-kpi .section-head h2{font-size:16px;}
   /* ===== QPA TEMPLATES ===== */
   .qpa-scope{font-size:11px;color:var(--muted);margin-top:3px;line-height:1.4}
-  /* Normalize every KRA title/scope in screen and PDF output, regardless of
-     formatting inherited from the source Word template or imported table. */
-  .qd-doc .qd-kra-title,.pa-pdf .qd-kra-title{display:block!important;font-family:Arial,sans-serif!important;font-size:12px!important;font-weight:700!important;line-height:1.4!important;font-style:normal!important;text-decoration:none!important;color:inherit}
-  .qd-doc .qd-kra-desc,.pa-pdf .qd-kra-desc{display:block!important;font-family:Arial,sans-serif!important;font-size:12px!important;font-weight:400!important;line-height:1.4!important;font-style:normal!important;text-decoration:none!important;color:inherit;margin-top:3px;white-space:normal}
   .qpa-m{display:flex;flex-direction:column;gap:2px;margin-bottom:6px} .qpa-m span{font-size:10.5px;color:var(--muted)}
   .qpa-txt{white-space:pre-wrap;font-size:12.5px} .qpa-kra td textarea{min-height:48px;font-size:12px}
   .qd-doc .qd-title{text-align:center} .qd-tl{font-weight:700;font-size:12px;color:var(--muted);letter-spacing:.06em} .qd-pos{font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;color:var(--navy);margin-top:4px}
@@ -269,16 +269,13 @@
   .qd-q{margin-bottom:10px} .qd-ql{font-size:12.5px;font-weight:600;margin-bottom:4px}
   .qd-t{margin:4px 0 12px} .qd-t th{white-space:normal;vertical-align:bottom} .qd-lab{font-weight:600;background:#F7F9FB}
   .qd-g{font-size:11.5px;color:var(--muted)} .qd-c{text-align:center} .qd-tot td{background:#F1EBFD;font-weight:700} .qd-hl td{background:#FFF4D6;font-weight:700}
-  .qd-val{font-size:12.5px;min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:break-word} .qd-pre{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word} .qd-small{font-size:10px;color:var(--muted);font-weight:400}
-  .qd-doc .qd-q,.qd-doc .qd-t,.qd-doc .qd-t td,.qd-doc .qd-t th{min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:break-word}
-  .qd-doc .qd-t{width:100%;table-layout:fixed}
-  .qd-doc textarea{max-width:100%;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+  .qd-val{font-size:12.5px} .qd-pre{white-space:pre-wrap} .qd-small{font-size:10px;color:var(--muted);font-weight:400}
   .qd-radio{display:inline-flex !important;gap:5px;align-items:center;margin:0 14px 0 0;text-transform:none;letter-spacing:0;font-size:12.5px;color:var(--text)} .qd-radio input{width:auto}
-  .qd-opt{margin-right:14px;white-space:nowrap} .qd-line{display:none !important}
-  /* Hide decorative blank writing lines from converted templates; real fields remain visible. */
-  .pa-blank,.pa-blank-s{display:none !important;height:0 !important;margin:0 !important;padding:0 !important}
+  .qd-opt{margin-right:14px;white-space:nowrap} .qd-line{display:inline-block;min-width:120px;border-bottom:1px solid #999;height:12px}
   .qd-live{position:sticky;top:0;z-index:5;background:#F1EBFD;border:1px solid #D9C8FA;border-radius:8px;padding:9px 14px;margin-bottom:14px;font-size:13px}
-  .qd-t td input,.qd-t td textarea,.qd-t td select{font-size:12px;padding:5px 6px} .qd-t td textarea{min-height:46px;min-width:210px} .qd-td{margin-top:6px} .qd-td span{display:block;font-size:10.5px;color:var(--muted)} .qd-td input{max-width:170px}
+  .qd-t td input,.qd-t td textarea,.qd-t td select{font-size:12px;padding:5px 6px;width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+  .qd-t td textarea{min-height:46px;min-width:0;width:100%;max-width:100%;resize:vertical}
+  .qd-td{margin-top:6px} .qd-td span{display:block;font-size:10.5px;color:var(--muted)} .qd-td input{max-width:100%}
   @media(max-width:760px){ .paf-grid,.paf-rate{grid-template-columns:1fr;} }
 </style>
 </head>
@@ -425,7 +422,7 @@ const API = {
   URL: "https://mega-appraisal.kunaljoshi8793.workers.dev",
   TIMEOUT_MS: 90000
 };
-const PAGE_VERSION = '54', NEED_SERVER = 48;
+const PAGE_VERSION = '49', NEED_SERVER = 45;
 const KRA_SHARE = 80, ROLE_SHARE = 20;                       // total 100; no role attributes → targets 100
 const RATING_PCT = { 5:100, 4:80, 3:60, 2:40, 1:20 };        // linear: rating ÷ 5 × 100 (= rating/25 policy) — must match the Creator function
 const RATING_LABELS = { 5:'5 - Outstanding', 4:'4 - Very Good', 3:'3 - Good', 2:'2 - Fair', 1:'1 - Poor' };
@@ -1217,7 +1214,7 @@ async function loadPeriod(){
       const weights=splitEven(ROLE_SHARE,state.attributes.length);
       state.attributes.forEach((a,i)=>a.weightage=weights[i]);
     }
-    state.training = (r.training || r.Training || []).map(t => ({ id:nid('t'), saved:true, need:String(t.need ?? t.Training_Need ?? ''), benefit:String(t.benefit ?? t.Expected_Benefit ?? ''), fulfilled:String(t.fulfilled ?? t.How_Fulfilled ?? '') })).filter(t => t.need || t.benefit || t.fulfilled);
+    state.training = (r.training || []).map(t => ({ id:nid('t'), saved:true, need:t.need, benefit:t.benefit, fulfilled:t.fulfilled }));
     const rv = r.review || {};
     // Final approval is confirmed by any persisted final-approval marker.
     // Approved_By is an audit field written by the Super Admin save action.
@@ -1775,14 +1772,13 @@ function ratingHtml(ro){
   <div class="section">
     <div class="section-head"><h2>Training Need Identification</h2>${ro ? '' : '<button class="small" onclick="addTrainingRow()">+ Add Row</button>'}</div>
     <table class="train-table">
-      <thead><tr><th>Training Need</th><th>Expected Benefit</th><th>How Fulfilled</th>${ro?'':'<th style="width:50px"></th>'}</tr></thead>
+      <thead><tr><th>Training Need</th><th>Expected Benefit</th><th>How Fulfilled</th></tr></thead>
       <tbody>${state.training.length ? state.training.map(t => ro || t.saved ? `
-        <tr><td>${esc(t.need)}</td><td>${esc(t.benefit)}</td><td>${esc(t.fulfilled)}</td>${ro?'':'<td></td>'}</tr>` : `
+        <tr><td>${esc(t.need)}</td><td>${esc(t.benefit)}</td><td>${esc(t.fulfilled)}</td></tr>` : `
         <tr><td><input value="${esc(t.need)}" maxlength="300" onchange="setTrain('${t.id}','need',this.value)"></td>
             <td><input value="${esc(t.benefit)}" maxlength="300" onchange="setTrain('${t.id}','benefit',this.value)"></td>
-            <td><input value="${esc(t.fulfilled)}" maxlength="300" placeholder="Internal / Self-study / Outside" onchange="setTrain('${t.id}','fulfilled',this.value)"></td>
-            <td><button class="small danger" onclick="removeTrainingRow('${t.id}')">✕</button></td></tr>`).join('')
-        : `<tr><td colspan="4" class="empty">${ro ? 'None.' : 'No training needs added yet.'}</td></tr>`}</tbody>
+            <td><div class="train-edit-cell"><input value="${esc(t.fulfilled)}" maxlength="300" placeholder="Internal / Self-study / Outside" onchange="setTrain('${t.id}','fulfilled',this.value)"><button class="small danger" title="Remove row" onclick="removeTrainingRow('${t.id}')">✕</button></div></td></tr>`).join('')
+        : `<tr><td colspan="3" class="empty">${ro ? 'None.' : 'No training needs added yet.'}</td></tr>`}</tbody>
     </table>
   </div>
   `;
@@ -2031,13 +2027,12 @@ function projectHtml(o){
   const trainHtml = o.own && showSelf ? `<div class="section">
     <div class="section-head"><h2>Training Need Identification</h2>${tEdit ? '<button class="small" onclick="addTrainingRow()">+ Add Row</button>' : ''}</div>
     <div class="note">Appraisee to identify the training needs to improve job performance in consultation with Appraiser</div>
-    <table class="train-table"><thead><tr><th>Training Need</th><th>Expected Benefit</th><th>How Fulfilled (Internal faculty / Self-study / Outside training)</th>${tEdit ? '<th style="width:50px"></th>' : ''}</tr></thead>
-      <tbody>${state.training.length ? state.training.map(t => !tEdit || t.saved ? `<tr><td>${esc(t.need)}</td><td>${esc(t.benefit)}</td><td>${esc(t.fulfilled)}</td>${tEdit ? '<td></td>' : ''}</tr>` : `
+    <table class="train-table"><thead><tr><th>Training Need</th><th>Expected Benefit</th><th>How Fulfilled (Internal faculty / Self-study / Outside training)</th></tr></thead>
+      <tbody>${state.training.length ? state.training.map(t => !tEdit || t.saved ? `<tr><td>${esc(t.need)}</td><td>${esc(t.benefit)}</td><td>${esc(t.fulfilled)}</td></tr>` : `
         <tr><td><input value="${esc(t.need)}" maxlength="300" onchange="setTrain('${t.id}','need',this.value)"></td>
             <td><input value="${esc(t.benefit)}" maxlength="300" onchange="setTrain('${t.id}','benefit',this.value)"></td>
-            <td><input value="${esc(t.fulfilled)}" maxlength="300" onchange="setTrain('${t.id}','fulfilled',this.value)"></td>
-            <td><button class="small danger" onclick="removeTrainingRow('${t.id}')">✕</button></td></tr>`).join('')
-        : `<tr><td colspan="4" class="empty">${tEdit ? 'No training needs added yet.' : 'None.'}</td></tr>`}</tbody></table></div>
+            <td><div class="train-edit-cell"><input value="${esc(t.fulfilled)}" maxlength="300" onchange="setTrain('${t.id}','fulfilled',this.value)"><button class="small danger" title="Remove row" onclick="removeTrainingRow('${t.id}')">✕</button></div></td></tr>`).join('')
+        : `<tr><td colspan="3" class="empty">${tEdit ? 'No training needs added yet.' : 'None.'}</td></tr>`}</tbody></table></div>
   <div class="section"><div class="section-head"><h2>Overall Performance Rating (self)</h2></div><div class="overall-options" id="overallOptions"></div></div>` : '';
   return `<div class="section paf-head"><div class="section-head"><h2>Performance Appraisal Form — Projects</h2><span class="weight-badge">KPI ${fmt(KRA_SHARE)}% · Role ${fmt(ROLE_SHARE)}%</span></div>
       <div class="note" style="margin:0">Instructions: 1. Any false information will be considered as discredit to the employee during next appraisal cycle. 2. Please give descriptive explanation where figures are not available.</div></div>
@@ -2835,7 +2830,7 @@ function qdTblType(rows){ const h = (rows[0] || []).map(c => qdT(c).toLowerCase(
   if(h0 === 'final score') return 'bands';
   if(h0.startsWith('source / activity')) return 'learn';
   if(h0 === 'training need') return 'train';
-  if(h0 === 'kra' && ((h[1] || '').startsWith('key target') || (h[1] || '').includes('target for next quarter'))) return 'next';
+  if(h0 === 'kra' && (h[1] || '').startsWith('key target')) return 'next';
   if(h0 === 'recommendation' || (h0 === 'item' && h.some(x => /recommendation\s*\/\s*comments|recommendation.*comments/.test(x)))) return 'reco';
   if(h0 === 'approval level' || h0.startsWith('employee name / signature')) return 'approval';
   return 'static'; }
@@ -2943,13 +2938,18 @@ function qdKra(rows, F){
         let v = '';
         if(r === 'no') v = String(i + 1);
         else if(r === 'name') {
-          /* Use the configured KRA title for every row and apply one explicit
-             typography class. Never reuse imported Word cell markup here:
-             its mixed bold/normal runs caused inconsistent KRA formatting. */
-          const kraTitleText = String((k && k.n) || (labels[i] ? qdT(labels[i]) : '')).trim();
-          const kraScopeText = String((k && k.s) || '').trim();
-          v = `<span class=\"qd-kra-title\">${esc(kraTitleText)}</span>`;
-          if (kraScopeText) v += `<span class=\"qd-kra-desc\">${esc(kraScopeText)}</span>`;
+          /* Always render the selected template's complete KRA title and scope.
+             Imported Word tables may be split across pages/tables, so later rows
+             can be missing from labels[]. The template configuration is authoritative. */
+          const kraTitle = esc(k.n || (labels[i] ? qdT(labels[i]) : ''));
+          const kraScope = String(k.s || '').trim();
+          if (kraScope) {
+            v = `<b>${kraTitle}</b><div class=\"qd-kra-desc\" style=\"font-weight:400;margin-top:3px;white-space:normal\">${esc(kraScope)}</div>`;
+          } else if (labels[i] && qdT(labels[i])) {
+            v = qdCell(labels[i]);
+          } else {
+            v = `<b>${kraTitle}</b>`;
+          }
         }
         else if(r === 'measure') v = ms ? esc(ms[j]) : qdCell(docRow[ci]) || esc(k.h || '');
         else if(r === 'weight') v = `<b>${pdfFmt(dw, 2)}</b>`;
@@ -3074,10 +3074,10 @@ function qdLearn(rows, F){
 }
 function qdTrain(rows, F){
   const E = F.E && !F.print; const tr = state.training.length ? state.training : (F.print ? [{}] : []);
-  return qdWrap(F, qdTblOpen(F) + qdHead(rows[0].map(qdCell).concat(E ? [''] : [])) + '<tbody>' + (tr.length ? tr.map(t => !E || t.saved
-      ? `<tr class="pa-avoid"><td>${esc(t.need || '')}</td><td>${esc(t.benefit || '')}</td><td>${esc(t.fulfilled || '')}</td>${E ? '<td></td>' : ''}</tr>`
-      : `<tr><td><input value="${esc(t.need)}" maxlength="300" onchange="setTrain('${t.id}','need',this.value)"></td><td><input value="${esc(t.benefit)}" maxlength="300" onchange="setTrain('${t.id}','benefit',this.value)"></td><td><input value="${esc(t.fulfilled)}" maxlength="300" onchange="setTrain('${t.id}','fulfilled',this.value)"></td><td><button class="small danger" onclick="removeTrainingRow('${t.id}')">✕</button></td></tr>`).join('')
-    : `<tr><td colspan="4" class="empty">${E ? 'No training needs added yet.' : '—'}</td></tr>`) + '</tbody></table>') + (E ? '<button class="small" style="margin-top:6px" onclick="addTrainingRow()">+ Add row</button>' : '');
+  return qdWrap(F, qdTblOpen(F) + qdHead(rows[0].map(qdCell)) + '<tbody>' + (tr.length ? tr.map(t => !E || t.saved
+      ? `<tr class="pa-avoid"><td>${esc(t.need || '')}</td><td>${esc(t.benefit || '')}</td><td>${esc(t.fulfilled || '')}</td></tr>`
+      : `<tr><td><input value="${esc(t.need)}" maxlength="300" onchange="setTrain('${t.id}','need',this.value)"></td><td><input value="${esc(t.benefit)}" maxlength="300" onchange="setTrain('${t.id}','benefit',this.value)"></td><td><div class="train-edit-cell"><input value="${esc(t.fulfilled)}" maxlength="300" onchange="setTrain('${t.id}','fulfilled',this.value)"><button class="small danger" title="Remove row" onclick="removeTrainingRow('${t.id}')">✕</button></div></td></tr>`).join('')
+    : `<tr><td colspan="3" class="empty">${E ? 'No training needs added yet.' : '—'}</td></tr>`) + '</tbody></table>') + (E ? '<button class="small" style="margin-top:6px" onclick="addTrainingRow()">+ Add row</button>' : '');
 }
 /* ---------- 11 / 12 next quarter, recommendation ---------- */
 function qdNext(rows, F){
@@ -3122,7 +3122,7 @@ function qpaDocHtml(o){
   const st = o.stage, own = st === 'targets' || st === 'self' || st === 'view';
   const F = { print:!!o.print, T:st === 'targets', E:st === 'self', M:st === 'mgr' && !!o.canMgr,
     showScore:!!o.print || !own || state.finalDone };
-  const hideInTargets = ['self','factors','comp','final','learn','train','mgr','reco','ecom','appr','tracker'];
+  const hideInTargets = ['self','factors','final','learn','train','mgr','reco','ecom','appr','tracker'];
   const pageBreak = ['kra','factors','learn','mgr','guide'];
   let out = '', open = false, sec = 'static', secTitle = '', skip = false, idxSelf = 0, idxMgr = 0, idxReco = 0, list = '', seenKra = false, seenKraTable = false, ecomRendered = false;
   const flushList = () => { if(list){ out += list.startsWith('<li') ? `<ul class="qd-ul">${list}</ul>` : `<ol class="qd-ol">${list}</ol>`; list = ''; } };
@@ -3296,7 +3296,7 @@ function validateQpaSelf(){
   if(JSON.stringify(qpaEmpData()).length > 60000) return 'The answers are too long — please shorten them.';
   return '';
 }
-function qpaEmpData(){ const Q = state.qpa; return { v:1, sq:Q.sq, tr:Q.tr, f:Q.f, ln:(Q.ln || []).filter(r => r[0] || r[1]), ec:Q.ec, np:Q.np || [], training:(state.training || []).filter(t => t && (String(t.need || '').trim() || String(t.benefit || '').trim() || String(t.fulfilled || '').trim())).map(t => ({ need:String(t.need || '').trim(), benefit:String(t.benefit || '').trim(), fulfilled:String(t.fulfilled || '').trim() })) }; }
+function qpaEmpData(){ const Q = state.qpa; return { v:1, sq:Q.sq, tr:Q.tr, f:Q.f, ln:(Q.ln || []).filter(r => r[0] || r[1]), ec:Q.ec, np:Q.np || [] }; }
 async function submitQpaSelf(){
   if(state.busy) return;
   const p = validateQpaSelf(); if(p){ setStatus('❌ ' + p, false); return; }
