@@ -259,9 +259,6 @@
   .qpa-scope{font-size:11px;color:var(--muted);margin-top:3px;line-height:1.4}
   .qpa-m{display:flex;flex-direction:column;gap:2px;margin-bottom:6px} .qpa-m span{font-size:10.5px;color:var(--muted)}
   .qpa-txt{white-space:pre-wrap;font-size:12.5px} .qpa-kra td textarea{min-height:48px;font-size:12px}
-  /* Consistent KRA title and description formatting */
-  .qd-kra-title{display:block;font-weight:700 !important;font-size:12px;line-height:1.4}
-  .qd-kra-desc{display:block;font-weight:400 !important;font-size:12px;line-height:1.45;margin-top:3px;white-space:normal}
   .qd-doc .qd-title{text-align:center} .qd-tl{font-weight:700;font-size:12px;color:var(--muted);letter-spacing:.06em} .qd-pos{font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;color:var(--navy);margin-top:4px}
   .qd-doc .section-head h2{font-size:16px} .qd-p{font-size:13px;line-height:1.55;margin:0 0 8px}
   .qd-ul,.qd-ol{margin:0 0 10px 20px;padding:0;font-size:13px;line-height:1.55} .qd-h3{font-weight:700;font-size:13.5px;margin:12px 0 4px}
@@ -2924,13 +2921,17 @@ function qdKra(rows, F){
         let v = '';
         if(r === 'no') v = String(i + 1);
         else if(r === 'name') {
-          /* Use one consistent presentation for every KRA title.
-             Keep the template configuration authoritative and descriptions normal-weight. */
+          /* Always render the selected template's complete KRA title and scope.
+             Imported Word tables may be split across pages/tables, so later rows
+             can be missing from labels[]. The template configuration is authoritative. */
           const kraTitle = esc(k.n || (labels[i] ? qdT(labels[i]) : ''));
           const kraScope = String(k.s || '').trim();
-          v = `<span class="qd-kra-title">${kraTitle}</span>`;
           if (kraScope) {
-            v += `<div class="qd-kra-desc">${esc(kraScope)}</div>`;
+            v = `<b>${kraTitle}</b><div class=\"qd-kra-desc\" style=\"font-weight:400;margin-top:3px;white-space:normal\">${esc(kraScope)}</div>`;
+          } else if (labels[i] && qdT(labels[i])) {
+            v = qdCell(labels[i]);
+          } else {
+            v = `<b>${kraTitle}</b>`;
           }
         }
         else if(r === 'measure') v = ms ? esc(ms[j]) : qdCell(docRow[ci]) || esc(k.h || '');
@@ -3102,7 +3103,7 @@ function qpaDocHtml(o){
     showScore:!!o.print || !own || state.finalDone };
   const hideInTargets = ['self','factors','final','learn','train','mgr','reco','ecom','appr','tracker'];
   const pageBreak = ['kra','factors','learn','mgr','guide'];
-  let out = '', open = false, sec = 'static', secTitle = '', skip = false, idxSelf = 0, idxMgr = 0, idxReco = 0, list = '', seenKra = false, seenKraTable = false;
+  let out = '', open = false, sec = 'static', secTitle = '', skip = false, idxSelf = 0, idxMgr = 0, idxReco = 0, list = '', seenKra = false, seenKraTable = false, ecomRendered = false;
   const flushList = () => { if(list){ out += list.startsWith('<li') ? `<ul class="qd-ul">${list}</ul>` : `<ol class="qd-ol">${list}</ol>`; list = ''; } };
   let nextDone = false;
   const closeSec = () => { flushList(); if(open && sec === 'mgr' && !nextDone){ nextDone = true; out += `<div class="qd-ql" style="margin-top:8px">Agreed priorities and actions for the next quarter</div>` + qdNext(null, F); } if(open){ out += '</div>'; open = false; } };
@@ -3131,7 +3132,7 @@ function qpaDocHtml(o){
       if(sec === 'self' && qdIsSelfQ(t)){ const i = idxSelf++; out += `<div class="qd-q"><div class="qd-ql">${esc(t)}</div>${qdTa(F, F.E, (state.qpa.sq || [])[i] || '', `setQpaSQ(${i},this.value)`, 3)}</div>`; return; }
       if(sec === 'mgr' && /:\s*$/.test(t) && !nextTbl){ const i = idxMgr++; out += `<div class="qd-q"><div class="qd-ql">${esc(t)}${i === 0 && F.M ? ' <span class="req">*</span>' : ''}</div>${qdTa(F, F.M, (state.qpam.oq || [])[i] || '', `setQpaOQ(${i},this.value)`, 2)}</div>`; return; }
       if(sec === 'reco' && /:\s*$/.test(t)){ const i = idxReco++; out += `<div class="qd-q"><div class="qd-ql">${esc(t)}</div>${qdTa(F, F.M, (state.qpam.rec || {})['q' + i] || '', `setQpaRec('q${i}',this.value)`, 2)}</div>`; return; }
-      if(sec === 'ecom' && /^employee comments\s*:/i.test(t)){ out += `<div class="qd-q"><div class="qd-ql">${esc(t)}</div>${qdTa(F, F.E, state.qpa.ec || '', 'setQpaEC(this.value)', 3)}</div>`; return; }
+      if(sec === 'ecom'){ if(!ecomRendered){ ecomRendered = true; out += `<div class="qd-q"><div class="qd-ql">Employee Comments</div>${qdTa(F, F.E, state.qpa.ec || '', 'setQpaEC(this.value)', 4, 'Enter your comments about your performance, achievements, challenges or suggestions...')}</div>`; } return; }
       if(/^final management decision/i.test(t)){ out += qdDecision(F); return; }
       if(sec === 'appr' && /^remarks\s*:/i.test(t)){ out += `<p class="qd-p"><b>Remarks:</b> ${esc((state.final.remark || '').trim()) || (F.print ? '' : '—')}</p>`; return; }
       let h = esc(t);
