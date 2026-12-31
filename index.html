@@ -2846,7 +2846,7 @@ Object.keys(QPA_TPL).forEach(k => qdQuestions(QPA_TPL[k]));
 function setQpaV(i, j, f, v){ const o = qo(state.qpa.a, i); if(j === null) o[f] = v; else { const key = 'm' + f; o[key] = o[key] || []; o[key][j] = v; } markUnsaved(); }
 /* ---------- helpers ---------- */
 function qdIn(F, edit, v, on, ph, type){ if(F.print || !edit) return `<span class="qd-val">${esc(v) || (F.print ? '' : '—')}</span>`; return `<input ${type ? `type="${type}"` : ''} value="${esc(v)}" maxlength="500" ${ph ? `placeholder="${esc(ph)}"` : ''} onchange="${on}">`; }
-function qdTa(F, edit, v, on, rows, ph){ if(F.print || !edit) return `<div class="qd-val qd-pre">${esc(v) || (F.print ? '' : '—')}</div>`; return `<textarea maxlength="3000" rows="${rows || 2}" ${ph ? `placeholder="${esc(ph)}"` : ''} onchange="${on}">${esc(v)}</textarea>`; }
+function qdTa(F, edit, v, on, rows, ph){ if(F.print || !edit) return `<div class="qd-val qd-pre">${esc(v) || (F.print ? '' : '—')}</div>`; return `<textarea maxlength="3000" rows="${rows || 2}" ${ph ? `placeholder="${esc(ph)}"` : ''} oninput="${on}">${esc(v)}</textarea>`; }
 /* Imported targets are read-only in the receiving quarter. The employee can still
    choose Completed/Revised and enter a genuinely new task in the separate field. */
 function qdImportedIn(F, v, on, ph, type){
@@ -3376,7 +3376,7 @@ async function submitQpaManager(){
     paCacheClear();
     await loadPeriod();
     if(state.mode === 'team') await loadQueue('team');
-    setStatus('✅ Appraiser rating verified in Zoho. Manager Score: ' + fmt(m.total) + ' / 100. Status: Submitted — waiting for Super Admin.', true);
+    setStatus('✅ Appraiser rating verified in Zoho. Manager Score: ' + fmt(m.total) + ' / 100. Status: Submitted — waiting for Super Admin.' + (res && res.qpa_warning ? ' ⚠ ' + res.qpa_warning : ''), !(res && res.qpa_warning));
   }
   else setStatus('❌ ' + (errMsg || 'Zoho could not verify the manager submission.') + ' Your ratings are still on screen. Do not submit repeatedly; check the displayed Zoho error first.', false);
 }
