@@ -3290,9 +3290,7 @@ function qpaDesc(qi){
      so they are never lost even if the Review QPA_Data field is missing or too short */
   const np = (state.qpa.np || [])[qi]; if(np) d.n = np;
   if(qi === 0) d.e = { sq:state.qpa.sq || [], tr:state.qpa.tr || {}, f:state.qpa.f || {}, ln:(state.qpa.ln || []).filter(r => r[0] || r[1]), ec:state.qpa.ec || '' };
-  /* Keep the same JSON schema and [QPA] marker, but indent it so Creator's
-     Goal Report Description is readable. JSON.parse on the load path accepts it. */
-  return '[QPA]' + JSON.stringify(d, null, 2);
+  return '[QPA]' + JSON.stringify(d);
 }
 function qpaActualText(qi){
   const k = qpaCfg().kras[qi], a = state.qpa.a[qi] || {};
@@ -3396,25 +3394,6 @@ async function verifyManagerSaved(target, quarter, year){
   }
   return false;
 }
-/* Convert manager QPA answers into a labelled report value for Creator's
-   Appraiser_Comments field. The complete structured values remain in the
-   existing QPA_Manager_Data field for reliable frontend loading. */
-function qpaManagerReadable(data, cfg){
-  const lines = ['MANAGER APPRAISAL COMMENTS'];
-  const add = (label, value) => {
-    if(value === null || value === undefined) return;
-    const v = String(value).trim();
-    if(v) lines.push(label + ':\n' + v);
-  };
-  (cfg.kras || []).forEach((k, i) => add('KRA ' + (i + 1) + ' - ' + k.n + ' | Appraiser Remarks', (data.r || [])[i] || ''));
-  (cfg.comps || []).forEach((c, i) => add('Competency ' + (i + 1) + ' - ' + c.n + ' | Appraiser Remarks', (data.cr || [])[i] || ''));
-  const factorLabels = { fac:'Facilitating Factors', con:'Constraining Factors', out:'Outstanding Achievement / Significant Contribution' };
-  Object.keys(factorLabels).forEach(k => add(factorLabels[k], (data.fa || {})[k] || ''));
-  (data.oq || []).forEach((v, i) => add((cfg.mgrQs || [])[i] || ('Overall Assessment ' + (i + 1)), v));
-  Object.keys(data.rec || {}).sort().forEach(k => add('Recommendation - ' + k, data.rec[k]));
-  if(data.legacy_comments) add('Additional Appraiser Comments', data.legacy_comments);
-  return lines.join('\n\n');
-}
 /* ---- manager ---- */
 async function submitQpaManager(){
   if(state.busy) return;
@@ -3422,13 +3401,8 @@ async function submitQpaManager(){
   for(let i = 0; i < cfg.kras.length; i++){ const g = qGoal(i); if(!g || !/^[1-5]$/.test(String(g.apprRating))){ setStatus(`❌ KRA ${i+1}: select the appraiser rating.`, false); return; } }
   for(let i = 0; i < cfg.comps.length; i++){ const a = qAttr(i); if(!a || !/^[1-5]$/.test(String(a.apprRating))){ setStatus(`❌ Competency ${i+1}: select the appraiser rating.`, false); return; } }
   if(!String(state.qpam.oq[0] || '').trim()){ setStatus('❌ Fill: ' + cfg.mgrQs[0] + '.', false); return; }
-  const managerCommentText = plainFromRich(state.texts.comments || '');
-  const mqObject = { v:1, r:state.qpam.r, cr:state.qpam.cr, fa:state.qpam.fa, oq:state.qpam.oq, rec:state.qpam.rec, legacy_comments:managerCommentText };
-  /* QPA_Manager_Data remains the machine-readable source used by the app.
-     Pretty JSON is valid JSON, so existing load/parse behaviour is unchanged. */
-  const mq = JSON.stringify(mqObject, null, 2);
-  const managerReadable = qpaManagerReadable(mqObject, cfg);
-  if(mq.length > 60000 || managerReadable.length > 60000){ setStatus('❌ The comments are too long — please shorten them.', false); return; }
+  const mq = JSON.stringify({ v:1, r:state.qpam.r, cr:state.qpam.cr, fa:state.qpam.fa, oq:state.qpam.oq, rec:state.qpam.rec });
+  if(mq.length > 60000){ setStatus('❌ The comments are too long — please shorten them.', false); return; }
   const m = qpaScores('appr'), who = (state.subject && state.subject.name) || state.target;
   const ok = await confirmBox('Submit appraiser rating?', `<b>${esc(who)}</b> — ${state.quarter} ${state.year}<br>KRA <b>${fmt(m.kra)} / 80</b> + Competency <b>${fmt(m.comp)} / 20</b> = <b>${fmt(m.total)} / 100</b> (${qpaBand(m.total)})<br><br>After submitting, your rating is locked and goes to the Super Admin.`, 'Yes, submit');
   if(!ok) return;
@@ -3439,7 +3413,7 @@ async function submitQpaManager(){
     res = await call('mgr_save', { target:tg, quarter:q, year:y,
       goals:cfg.kras.map((k, i) => { const g = qGoal(i); return { id:g.recId, appraiser_rating:String(g.apprRating), desc:qpaDesc(i) }; }),
       attributes:cfg.comps.map((c, i) => { const a = qAttr(i); return { id:a.recId, appraiser_rating:String(a.apprRating) }; }),
-      manager_remark:state.qpam.oq[0] || '', comments:managerCommentText, qpa_manager_data:mq, qpa_manager_readable:managerReadable });
+      manager_remark:state.qpam.oq[0] || '', comments:plainFromRich(state.texts.comments || ''), qpa_manager_data:mq });
     // The Creator API confirms every task/competency write and the Review status update
     // before returning ratings_saved=true. Manager_Final_Score is calculated from those
     // saved rating records; it is not a root field written to Review_Report.
@@ -4363,4 +4337,5 @@ window.addEventListener('beforeunload', e => { saveDraft(); if(state.busy){ e.pr
 </script>
 </body>
 </html>
+
 
