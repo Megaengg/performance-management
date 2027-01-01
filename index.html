@@ -2321,7 +2321,7 @@ function leaderReviewHtml(){
       <div class="section-head"><h2>HOD Review (Super Admin)</h2></div>
       <label>Final Overall Rating ${canAdm ? '<span class="req">*</span>' : ''}</label>
       <div class="overall-options" style="margin-bottom:14px;">${OVERALL_LABELS.map(l => `<div class="overall-opt ${state.final.rating===l?'selected':''}" ${canAdm ? `onclick="setFinal('rating','${l}')"` : ''}>${l}</div>`).join('')}</div>
-      <label>HOD Remark</label>${canAdm ? `<textarea maxlength="3000" rows="4" placeholder="Feedback on this development plan" onchange="setFinal('remark',this.value)">${esc(state.final.remark)}</textarea>` : `<div class="ro">${esc(state.final.remark) || '—'}</div>`}
+      <label>HOD Remark</label>${canAdm ? `<textarea maxlength="3000" rows="4" placeholder="Feedback on this development plan" oninput="setFinal('remark',this.value)">${esc(state.final.remark)}</textarea>` : `<div class="ro">${esc(state.final.remark) || '—'}</div>`}
       ${state.final.by ? `<div class="note" style="margin:10px 0 0;">Reviewed by ${esc(state.final.by)}</div>` : ''}
     </div>` : ''}`;
 }
@@ -3270,7 +3270,7 @@ function qpaFinalHtml(canAdm){
     <div class="overall-options" style="margin-bottom:14px;">${QPA_DECISIONS.map(l => `<div class="overall-opt ${state.final.decision===l?'selected':''}" ${canAdm ? `onclick="setFinal('decision','${l}')"` : ''}>${l}</div>`).join('')}</div>
     <div class="two-col">
       <div><label>Final variable payout for this quarter (₹) ${canAdm ? '<span class="req">*</span>' : ''}</label>${canAdm ? `<input id="finPay" type="number" min="0" step="0.01" value="${esc(state.final.payout)}" oninput="setFinal('payout',this.value)"><div class="note" style="margin:4px 0 0;">Auto-filled from the calculation above (<span id="finCalc">${money(hodCalc().payout)}</span>).</div>` : `<div class="ro"><b>${state.final.payout !== '' ? money(state.final.payout) : '—'}</b></div>`}</div>
-      <div><label>Remarks</label>${canAdm ? `<textarea maxlength="3000" onchange="setFinal('remark',this.value)">${esc(state.final.remark)}</textarea>` : `<div class="ro">${esc(state.final.remark) || '—'}</div>`}</div>
+      <div><label>Remarks</label>${canAdm ? `<textarea maxlength="3000" oninput="setFinal('remark',this.value)">${esc(state.final.remark)}</textarea>` : `<div class="ro">${esc(state.final.remark) || '—'}</div>`}</div>
     </div>${state.final.by ? `<div class="note" style="margin:10px 0 0;">Approved by ${esc(state.final.by)}</div>` : ''}</div>`;
 }
 function qpaReviewHtml(){
@@ -4023,7 +4023,7 @@ function reviewHtml(){
     <div class="overall-options" style="margin-bottom:14px;">${OVERALL_LABELS.map(l => `<div class="overall-opt ${state.final.rating===l?'selected':''}" ${canAdm ? `onclick="setFinal('rating','${l}')"` : ''}>${l}</div>`).join('')}</div>
     <div class="two-col">
       <div><label>Final variable payout for this quarter (₹) ${canAdm ? '<span class="req">*</span>' : ''}</label>${canAdm ? `<input id="finPay" type="number" min="0" step="0.01" value="${esc(state.final.payout)}" oninput="setFinal('payout',this.value)"><div class="note" style="margin:4px 0 0;">Auto-filled from the calculation above (<span id="finCalc">${money(hodCalc().payout)}</span>). You can type a different amount.</div>` : `<div class="ro"><b>${state.final.payout !== '' ? money(state.final.payout) : '—'}</b></div>`}</div>
-      <div><label>Final Remark</label>${canAdm ? `<textarea maxlength="3000" placeholder="Reason for the decision" onchange="setFinal('remark',this.value)">${esc(state.final.remark)}</textarea>` : `<div class="ro">${esc(state.final.remark) || '—'}</div>`}</div>
+      <div><label>Final Remark</label>${canAdm ? `<textarea maxlength="3000" placeholder="Reason for the decision" oninput="setFinal('remark',this.value)">${esc(state.final.remark)}</textarea>` : `<div class="ro">${esc(state.final.remark) || '—'}</div>`}</div>
     </div>
     ${state.final.by ? `<div class="note" style="margin:10px 0 0;">Approved by ${esc(state.final.by)}</div>` : ''}
   </div>` : ''}`;
@@ -4191,6 +4191,9 @@ async function submitManager(){
 }
 async function submitFinal(){
   if(state.busy) return;
+  /* Capture the current textarea value even if the user submits immediately after typing. */
+  const finalRemarkEl = document.querySelector('#pageBody textarea[placeholder="Reason for the decision"], #pageBody .adm-box textarea');
+  if(finalRemarkEl) state.final.remark = finalRemarkEl.value;
   if(isLeader()) return submitLeaderFinal();
   if(!varSetupOk()){ setStatus('❌ Annual variable must be more than 0 and Individual % + Company % must be 100.', false); return; }
   const cF = hodCalc();
@@ -4337,5 +4340,6 @@ window.addEventListener('beforeunload', e => { saveDraft(); if(state.busy){ e.pr
 </script>
 </body>
 </html>
+
 
 
