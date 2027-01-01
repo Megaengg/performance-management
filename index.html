@@ -1566,7 +1566,14 @@ async function doReopen(){
   if(!ok) return;
   lock(true); busyOverlay('Reopening…');
   let msg = '', good = false;
-  try{ await call('reopen', { target:state.target, quarter:state.quarter, year:state.year, stage, reason }); good = true; msg = '✅ Reopened. The employee has been emailed.'; }
+  try{
+    await call('reopen', { target:state.target, quarter:state.quarter, year:state.year, stage, reason });
+    /* Confirm the reason was actually persisted in Review_Report before showing success. */
+    const check = await call('admin_load', { target:state.target, quarter:state.quarter, year:state.year });
+    const savedRemark = String((check && check.review && check.review.final_remark) || '');
+    if(!savedRemark.includes(reason)) throw new Error('Zoho accepted the reopen request but the reason was not found in Review_Report.Final_Remark. Check the Creator field API name and permissions.');
+    good = true; msg = '✅ Reopened. The reason was verified in Zoho and the employee has been emailed.';
+  }
   catch(e){ msg = '❌ ' + e.message; }
   busyOverlay(null); lock(false);
   if(good) await loadPeriod();
@@ -2408,8 +2415,14 @@ async function submitLeaderFinal(){
   const tg = state.target, q = state.quarter, y = state.year;
   lock(true); busyOverlay('Saving HOD review…');
   let saved = false, errMsg = '';
-  try{ await call('admin_save', { target:tg, quarter:q, year:y, final_rating:state.final.rating, final_remark:state.final.remark || '', final_payout:'' }); saved = true; }
-  catch(err){ errMsg = err.message; try{ const chk = await call('admin_load', { target:tg, quarter:q, year:y }); if(chk.final_done) saved = true; }catch(e){} }
+  try{
+    await call('admin_save', { target:tg, quarter:q, year:y, final_rating:state.final.rating, final_remark:state.final.remark || '', final_payout:'' });
+    const chk = await call('admin_load', { target:tg, quarter:q, year:y });
+    const savedRemark = String((chk && chk.review && chk.review.final_remark) || '');
+    if((state.final.remark || '').trim() && !savedRemark.includes((state.final.remark || '').trim())) throw new Error('Zoho accepted the HOD review but the remark was not found in Review_Report.Final_Remark. Check the Creator field API name and permissions.');
+    saved = !!(chk && chk.final_done);
+  }
+  catch(err){ errMsg = err.message; try{ const chk = await call('admin_load', { target:tg, quarter:q, year:y }); const savedRemark = String((chk && chk.review && chk.review.final_remark) || ''); if(chk.final_done && (!(state.final.remark || '').trim() || savedRemark.includes((state.final.remark || '').trim()))) saved = true; }catch(e){} }
   busyOverlay(null); lock(false);
   if(saved){ await loadPeriod(); setStatus('✅ HOD review saved. The plan is final and the manager has been emailed.', true); }
   else setStatus('❌ ' + errMsg, false);
@@ -4211,7 +4224,12 @@ async function submitFinal(){
   let saved = false, errMsg = '';
   try{
     await call('admin_save', { target:tg, quarter:q, year:y, final_rating:state.final.rating, final_payout:String(r2(pay)), final_remark:state.final.remark || '', final_decision:isQpa() ? (state.final.decision || '') : '', yearly_variable:String(cF.yv), emp_pct:String(cF.ep), comp_pct:String(cF.cp), ips:String(r2(cF.mgr)), company_score:String(cF.co) });
-    saved = true;
+    /* Verify the exact text through a fresh Creator read, not only the save response. */
+    const savedCheck = await call('admin_load', { target:tg, quarter:q, year:y });
+    const savedRemark = String((savedCheck && savedCheck.review && savedCheck.review.final_remark) || '');
+    const expectedRemark = (state.final.remark || '').trim();
+    if(expectedRemark && !savedRemark.includes(expectedRemark)) throw new Error('Zoho accepted the final decision but the remark was not found in Review_Report.Final_Remark. Check the Creator field API name and permissions.');
+    saved = !!(savedCheck && savedCheck.final_done);
   }catch(err){
     errMsg = err.message;
     /* A Creator/Worker response can fail after Review_Report has already been
@@ -4222,7 +4240,9 @@ async function submitFinal(){
     for(let attempt = 0; attempt < 5 && !saved; attempt++){
       try{
         const chk = await call('admin_load', { target:tg, quarter:q, year:y });
-        if(chk && chk.final_done === true) saved = true;
+        const savedRemark = String((chk && chk.review && chk.review.final_remark) || '');
+        const expectedRemark = (state.final.remark || '').trim();
+        if(chk && chk.final_done === true && (!expectedRemark || savedRemark.includes(expectedRemark))) saved = true;
       }catch(e){}
       if(!saved && attempt < 4) await new Promise(resolve => setTimeout(resolve, 700 * (attempt + 1)));
     }
