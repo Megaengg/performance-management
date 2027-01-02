@@ -436,7 +436,7 @@ const API = {
   URL: "https://mega-appraisal.kunaljoshi8793.workers.dev",
   TIMEOUT_MS: 90000
 };
-const PAGE_VERSION = '54', NEED_SERVER = 54;
+const PAGE_VERSION = '55', NEED_SERVER = 55;
 const KRA_SHARE = 80, ROLE_SHARE = 20;                       // total 100; no role attributes → targets 100
 const RATING_PCT = { 5:100, 4:80, 3:60, 2:40, 1:20 };        // linear: rating ÷ 5 × 100 (= rating/25 policy) — must match the Creator function
 const RATING_LABELS = { 5:'5 - Outstanding', 4:'4 - Very Good', 3:'3 - Good', 2:'2 - Fair', 1:'1 - Poor' };
@@ -2905,7 +2905,16 @@ function qdQuestions(cfg){
 Object.keys(QPA_TPL).forEach(k => qdQuestions(QPA_TPL[k]));
 function setQpaV(i, j, f, v){ const o = qo(state.qpa.a, i); if(j === null) o[f] = v; else { const key = 'm' + f; o[key] = o[key] || []; o[key][j] = v; } markUnsaved(); }
 /* ---------- helpers ---------- */
-function qdIn(F, edit, v, on, ph, type){ if(F.print || !edit) return `<span class="qd-val">${esc(v) || (F.print ? '' : '—')}</span>`; return `<input ${type ? `type="${type}"` : ''} value="${esc(v)}" maxlength="500" ${ph ? `placeholder="${esc(ph)}"` : ''} onchange="${on}">`; }
+function qdIn(F, edit, v, on, ph, type){
+  if(F.print || !edit) return `<span class="qd-val">${esc(v) || (F.print ? '' : '—')}</span>`;
+  /* The appraisal date is synced on input as well as change. Some browser/device
+     combinations do not fire change until blur, so Submit also reads the live input. */
+  const isAppraisalDate = String(on || '').indexOf("setQpaH('doa'") !== -1;
+  const dateAttrs = isAppraisalDate
+    ? ` id="appraisalDateInput" data-appraisal-date="true" oninput="${on}"`
+    : '';
+  return `<input ${type ? `type="${type}"` : ''}${dateAttrs} value="${esc(v)}" maxlength="500" ${ph ? `placeholder="${esc(ph)}"` : ''} onchange="${on}">`;
+}
 function qdTa(F, edit, v, on, rows, ph){ if(F.print || !edit) return `<div class="qd-val qd-pre">${esc(v) || (F.print ? '' : '—')}</div>`; return `<textarea maxlength="3000" rows="${rows || 2}" ${ph ? `placeholder="${esc(ph)}"` : ''} onchange="${on}">${esc(v)}</textarea>`; }
 /* Imported targets are read-only in the receiving quarter. The employee can still
    choose Completed/Revised and enter a genuinely new task in the separate field. */
@@ -3368,13 +3377,26 @@ function qpaEmpData(){ const Q = state.qpa; return { v:1, sq:Q.sq, tr:Q.tr, f:Q.
 async function submitQpaSelf(){
   if(state.busy) return;
   const p = validateQpaSelf(); if(p){ setStatus('❌ ' + p, false); return; }
+
+  /* Validate the appraisal date BEFORE opening the confirmation or saving overlay.
+     Read the live date input as the source of truth, then sync it to application state. */
+  state.qpa.h = state.qpa.h || {};
+  const appraisalDateInput = document.getElementById('appraisalDateInput');
+  const appraisalDate = String(
+    appraisalDateInput ? appraisalDateInput.value : (state.qpa.h.doa || '')
+  ).trim();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(appraisalDate)){
+    setStatus('❌ Please select the Date of Appraisal before submitting.', false);
+    if(appraisalDateInput) appraisalDateInput.focus();
+    return;
+  }
+  state.qpa.h.doa = appraisalDate;
+
   const s = qpaScores('self'), q = state.quarter, y = state.year;
   const ok = await confirmBox('Submit self appraisal ' + q + ' ' + y + '?', `Your self score: KRA <b>${fmt(s.kra)} / 80</b> + Competency <b>${fmt(s.comp)} / 20</b> = <b>${fmt(s.total)} / 100</b>.<br><br>After submitting, this quarter is locked and goes to your ${esc(qpaCfg().reviewer)}.`, 'Yes, submit');
   if(!ok) return;
   lock(true); busyOverlay('Saving your self appraisal…');
   let saved = false, errMsg = '', res = null;
-  state.qpa.h = state.qpa.h || {};
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(state.qpa.h.doa || ''))){ setStatus('❌ Please select the Date of Appraisal before submitting.', false); return; }
   const ln = (state.qpa.ln || []).filter(r => r[0] || r[1]).map(r => (r[0] ? r[0] + ': ' : '') + r[1]).join('\n');
   try{
     res = await call('save_rating', { quarter:q, year:y,
