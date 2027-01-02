@@ -2111,7 +2111,7 @@ async function submitProject(){
   }
   busyOverlay(null); lock(false);
   if(saved){
-    clearDraft(); state.revisionMode = false; state.justSaved = true;
+    clearDraft(); clearDraftForPhase('rating'); state.revisionMode = false; state.justSaved = true;
     refreshPeriods(true);
     await loadPeriod();
     setStatus('✅ Form submitted for ' + q + ' ' + y + '. After the quarter, open Self Rating to rate it.' + (res && res.budget_warning ? ' ⚠ ' + res.budget_warning : ''), !(res && res.budget_warning));
@@ -3341,7 +3341,7 @@ async function submitQpaTargets(){
     saved = true;
   }catch(err){ errMsg = err.message; if(err.network && !state.revisionMode){ try{ const c = await call('load', { quarter:q, year:y }); if(c.phase && c.phase !== 'targets') saved = true; }catch(e){} } }
   busyOverlay(null); lock(false);
-  if(saved){ clearDraft(); state.revisionMode = false; state.justSaved = true; refreshPeriods(true); await loadPeriod(); setStatus('✅ Targets submitted for ' + q + ' ' + y + '. At the end of the quarter, open Self Rating.', true); }
+  if(saved){ clearDraft(); clearDraftForPhase('rating'); state.revisionMode = false; state.justSaved = true; refreshPeriods(true); await loadPeriod(); setStatus('✅ Targets submitted for ' + q + ' ' + y + '. At the end of the quarter, open Self Rating.', true); }
   else setStatus('❌ ' + errMsg + ' Your entries are kept — please try Submit again.', false);
 }
 async function startQpaRevision(){
@@ -3567,6 +3567,18 @@ function saveDraft(){
 function restoreDraft(){
   let d = null; try{ d = JSON.parse(localStorage.getItem(draftKey()) || 'null'); }catch(e){}
   if(!d) return false;
+  /* A rating draft belongs to the exact Creator target records it was typed against.
+     If those records were deleted/recreated, their Creator IDs change. Discard the old
+     browser draft instead of applying its old achievement/rating/QPA answers to the new
+     appraisal. Legitimate drafts for the current target IDs continue to restore normally. */
+  if(state.phase === 'rating'){
+    const savedGoalIds = Object.keys(d.goals || {}).filter(Boolean);
+    const currentGoalIds = state.kras.flatMap(k => (k.goals || []).map(g => String(g.recId || '')).filter(Boolean));
+    if(savedGoalIds.length && (!currentGoalIds.length || !currentGoalIds.some(id => savedGoalIds.includes(String(id))))){
+      try{ localStorage.removeItem(draftKey()); }catch(e){}
+      return false;
+    }
+  }
   if(state.phase === 'targets'){
     if((!Array.isArray(d.kras) || !d.kras.length) && !d.ldp) return false;
     state.kras = d.kras || []; state.attributes = d.attributes || [];
@@ -3584,6 +3596,14 @@ function restoreDraft(){
   return true;
 }
 function clearDraft(){ try{ localStorage.removeItem(draftKey()); }catch(e){} }
+/* Remove an older local draft for a stage when a fresh backend target set is submitted.
+   This prevents values from a previous test/appraisal being restored into a newly created
+   Self Rating form after the Creator records were cleared or recreated. */
+function clearDraftForPhase(phase){
+  if(!state.me || !state.quarter || !state.year) return;
+  const key = `mega_pa3::${state.me.email}::${currentTemplate() || 'unknown-template'}::${state.quarter}::${state.year}::${phase}`;
+  try{ localStorage.removeItem(key); }catch(e){}
+}
 
 /* ======================= SUBMIT ======================= */
 function mainAction(){
@@ -3639,6 +3659,7 @@ async function submitTargets(){
   busyOverlay(null); lock(false);
   if(saved){
     clearDraft();
+    clearDraftForPhase('rating');
     state.justSaved = true;
     state.revisionMode = false;
     refreshPeriods(true);
