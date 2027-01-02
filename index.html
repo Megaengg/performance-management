@@ -436,7 +436,7 @@ const API = {
   URL: "https://mega-appraisal.kunaljoshi8793.workers.dev",
   TIMEOUT_MS: 90000
 };
-const PAGE_VERSION = '52', NEED_SERVER = 52;
+const PAGE_VERSION = '54', NEED_SERVER = 54;
 const KRA_SHARE = 80, ROLE_SHARE = 20;                       // total 100; no role attributes → targets 100
 const RATING_PCT = { 5:100, 4:80, 3:60, 2:40, 1:20 };        // linear: rating ÷ 5 × 100 (= rating/25 policy) — must match the Creator function
 const RATING_LABELS = { 5:'5 - Outstanding', 4:'4 - Very Good', 3:'3 - Good', 2:'2 - Fair', 1:'1 - Poor' };
@@ -2935,7 +2935,7 @@ function qdDetailVal(label, docVal, F){
   if(l === 'year' || l === 'financial year') return esc(y);
   if(l === 'appraisal type') return esc(docVal || 'Quarterly');
   if(l === 'review period') return `From: <b>${esc(qt[0] + ' ' + y)}</b> &nbsp; To: <b>${esc(qt[1] + ' ' + y)}</b>`;
-  if(l === 'date of appraisal') return esc((state.qpa.h || {}).doa || '');
+  if(l === 'date of appraisal') return qdIn(F, F.T || F.E, (state.qpa.h || {}).doa || '', "setQpaH('doa',this.value)", 'Select appraisal date', 'date');
   return null;
 }
 function qdDetails(rows, F){
@@ -3373,7 +3373,8 @@ async function submitQpaSelf(){
   if(!ok) return;
   lock(true); busyOverlay('Saving your self appraisal…');
   let saved = false, errMsg = '', res = null;
-  state.qpa.h = state.qpa.h || {}; state.qpa.h.doa = new Date().toLocaleDateString('en-GB');
+  state.qpa.h = state.qpa.h || {};
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(state.qpa.h.doa || ''))){ setStatus('❌ Please select the Date of Appraisal before submitting.', false); return; }
   const ln = (state.qpa.ln || []).filter(r => r[0] || r[1]).map(r => (r[0] ? r[0] + ': ' : '') + r[1]).join('\n');
   try{
     res = await call('save_rating', { quarter:q, year:y,
@@ -4360,6 +4361,3 @@ window.addEventListener('beforeunload', e => { saveDraft(); if(state.busy){ e.pr
 </script>
 </body>
 </html>
-
-
-
